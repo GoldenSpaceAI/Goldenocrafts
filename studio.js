@@ -100,6 +100,36 @@ body.assistantOpen .chatPanel{width:min(380px,31vw)}
 .assistantShortcuts button{font-size:11px;padding:5px 8px}
 @media(max-width:1050px){body.assistantOpen .workspace{margin-right:0}body.assistantOpen .chatPanel{width:min(390px,calc(100vw - 24px))}}
 @media(max-width:550px){.homeHero{min-height:0}.homeLinks button{padding:6px}.homeLinks .primary{display:none}.sectionHeader h2{font-size:24px}}
+
+.chatPanel{background:#f7f9f6;padding:16px;gap:9px;border-color:#cedbd3}
+.chatPanel .dialogHead{margin:0;min-height:42px}
+.chatPanel .dialogHead h2{font:700 19px/1.2 Inter,system-ui,sans-serif;letter-spacing:-.035em}
+.chatHeaderTools{display:flex;gap:7px;align-items:center}
+.chatHeaderTools select{flex:1;min-width:0}
+.chatSettings{margin:0;font-size:12px}
+.chatSettings summary{color:#385b4e;cursor:pointer;padding:6px 1px}
+.chatSettings .toolRow{margin:6px 0}
+.chatContext{margin:0;color:#3c6254;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.assistantShortcuts{margin:0;flex-wrap:nowrap;overflow:auto;padding-bottom:3px}
+.assistantShortcuts button{white-space:nowrap;background:#eaf2ed;border-color:#d1e0d6}
+#messages{overscroll-behavior:contain;min-height:0}
+.message{padding:12px 14px;white-space:normal;background:white;border:1px solid #dde6e0;font:400 14px/1.6 Inter,system-ui,sans-serif}
+.message.user{background:#e0eee6;border-color:#d3e4da}
+.message small{font:700 11px/1.3 Inter,system-ui,sans-serif;color:#315c4d;margin-bottom:7px}
+.replyText p{margin:0 0 9px;white-space:pre-wrap}
+.replyText p:last-child{margin-bottom:0}
+.replyText h3{font-size:15px;line-height:1.3;margin:9px 0 5px}
+.replyText ul,.replyText ol{margin:4px 0 9px;padding-left:20px}
+.replyText pre{white-space:pre-wrap;margin:6px 0}
+.proposalList{display:grid;gap:6px;margin:10px 0}
+.proposalList details{border:1px solid #dae5dd;border-radius:8px;background:#f5f8f5;padding:7px 9px}
+.proposalList summary{font-weight:700;cursor:pointer}
+.proposalList p{white-space:pre-wrap;margin:5px 0 0}
+#chatForm{padding:6px;border:1px solid #d3e0d7;border-radius:12px;background:white}
+#chatInput{font:400 15px/1.45 Inter,system-ui,sans-serif;border:0;resize:none;min-width:0;padding:7px}
+#chatInput::placeholder{color:#63756b}
+.mobileLayout #chatInput{font-size:16px}
+.mobileLayout .chatPanel{gap:7px}
 @media(max-width:700px){.homeHero{grid-template-columns:1fr}.heroArt{max-height:240px}.chatPanel{top:12px}}
 `;
 document.head.append(studioStyle);
@@ -596,10 +626,13 @@ const memoryKey = 'goldenocrafts.memory.v1';
 let chats = readStore(chatKey,[]);
 let memory = readStore(memoryKey,{enabled:true,text:''});
 let activeChat = chats[0]?.id;
-let busy = false;
+let busyChat;
+let chatEdit;
 function currentChat() { return chats.find(c => c.id === activeChat); }
 function persistChats() { writeStore(chatKey,chats); writeStore(memoryKey,memory); }
 function createChat() {
+  chatEdit = null;
+  chatInput.value = '';
   const c = {id:crypto.randomUUID(),title:'New chat',messages:[]};
   chats.unshift(c); activeChat = c.id; persistChats(); drawChat();
 }
@@ -610,10 +643,9 @@ const chatHead = element('div',undefined,'dialogHead');
 chatHead.append(element('h2','✦ Design assistant'),action('Close',() => { chatPanel.hidden = true; document.body.classList.remove('assistantOpen'); }));
 const chatSelect = element('select');
 chatSelect.setAttribute('aria-label','Choose chat');
-chatSelect.onchange = () => { activeChat = chatSelect.value; drawChat(); };
+chatSelect.onchange = () => { activeChat = chatSelect.value; chatEdit = null; chatInput.value = ''; drawChat(); };
 const chatActions = element('div',undefined,'toolRow');
 chatActions.append(
-  action('New chat',createChat),
   action('Rename',() => {
     const c = currentChat();
     if (!c) return;
@@ -635,7 +667,7 @@ const chatInput = element('textarea'); chatInput.id = 'chatInput';
 chatInput.placeholder = 'Ask about your presentation…'; chatInput.required = true; chatInput.maxLength = 4000;
 const sendButton = element('button','Send','primary'); sendButton.type = 'submit';
 chatForm.append(chatInput,sendButton);
-const chatContext = element('p','','hint');
+const chatContext = element('p','','chatContext');
 const chatShortcuts = element('div',undefined,'toolRow assistantShortcuts');
 for (const [label,prompt] of [
   ['Draft a deck','Ask me for the topic, audience and length if needed, then draft a presentation.'],
@@ -643,7 +675,18 @@ for (const [label,prompt] of [
   ['Speaker notes','Write short speaker notes for the selected slide.'],
   ['Review design','Review my selected slide and suggest concrete design and visual improvements.']
 ]) chatShortcuts.append(action(label,() => { chatInput.value = prompt; chatInput.focus(); }));
-chatPanel.append(chatHead,chatSelect,chatActions,chatContext,chatShortcuts,messages,chatForm);
+const headerTools = element('div',undefined,'chatHeaderTools');
+headerTools.append(chatSelect,action('New chat',createChat));
+const settings = element('details',undefined,'chatSettings');
+settings.append(element('summary','Chat settings'),chatActions);
+chatPanel.append(chatHead,headerTools,chatContext,settings,chatShortcuts,messages,chatForm);
+chatInput.setAttribute('aria-label','Ask the design assistant');
+chatInput.addEventListener('keydown',event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !mobileQuery.matches) {
+    event.preventDefault();
+    chatForm.requestSubmit();
+  }
+});
 document.body.append(chatPanel);
 const memoryDialog = dialog('Assistant memory');
 const memoryEnabled = element('input'); memoryEnabled.type = 'checkbox'; memoryEnabled.checked = memory.enabled;
@@ -671,6 +714,53 @@ function applySlides(proposals, target) {
   slideIndex = target.slides.length-proposals.length;
   selected = -1; save(); openEditor();
 }
+function appendInline(target,text) {
+  for (const part of text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)) {
+    if (part.startsWith('**') && part.endsWith('**')) target.append(element('strong',part.slice(2,-2)));
+    else if (part.startsWith('`') && part.endsWith('`')) target.append(element('code',part.slice(1,-1)));
+    else target.append(document.createTextNode(part));
+  }
+}
+function renderReply(text) {
+  const reply = element('div',undefined,'replyText');
+  let list;
+  let block;
+  let paragraph;
+  for (const line of text.split('\n')) {
+    if (line.trim().startsWith('```')) {
+      if (block) block = null;
+      else { block = element('pre'); reply.append(block); }
+      list = paragraph = null;
+      continue;
+    }
+    if (block) { block.textContent += line + '\n'; continue; }
+    const heading = line.match(/^#{1,6}\s+(.+)/);
+    const bullet = line.match(/^\s*(?:([-•*])|(\d+)[.)])\s+(.+)/);
+    if (bullet) {
+      const tag = bullet[2] ? 'OL' : 'UL';
+      if (list?.tagName !== tag) {
+        list = element(tag.toLowerCase());
+        if (bullet[2]) list.start = Number(bullet[2]);
+        reply.append(list);
+      }
+      paragraph = null;
+      const row = element('li'); appendInline(row,bullet[3]); list.append(row);
+      continue;
+    }
+    list = null;
+    if (heading) {
+      const title = element('h3'); appendInline(title,heading[1]); reply.append(title);
+      paragraph = null;
+    } else if (!line.trim()) paragraph = null;
+    else {
+      if (!paragraph) { paragraph = element('p'); reply.append(paragraph); }
+      else paragraph.append(document.createTextNode('\n'));
+      appendInline(paragraph,line);
+    }
+  }
+  return reply;
+}
+
 function drawChat() {
   chatContext.textContent = (deck().title || 'Untitled presentation') + ' · Slide ' + (slideIndex+1);
   chatSelect.replaceChildren(...chats.map(c => new Option(c.title,c.id)));
@@ -680,17 +770,25 @@ function drawChat() {
   if (!c || !c.messages.length) messages.append(element('p','Ask for an outline, a stronger title or new slides for your current presentation.','hint'));
   for (const [index,m] of (c?.messages || []).entries()) {
     const bubble = element('div',undefined,'message ' + m.role);
-    bubble.append(element('small',m.role === 'user' ? 'You' : 'Assistant'),element('div',m.content));
+    const content = typeof m.content === 'string' ? m.content.trim() : '';
+    bubble.append(element('small',m.role === 'user' ? 'You' : 'Design assistant'),
+      m.role === 'user' ? element('div',content) : renderReply(content ||
+        (m.slides?.length ? 'Review the suggested slides below.' : 'This reply was empty. Edit and resend the preceding message to try again.')));
     if (m.role === 'user') bubble.append(action('Edit',() => {
-      if (busy) return;
-      const revised = window.prompt('Edit message',m.content);
-      if (!revised?.trim()) return;
-      c.messages.splice(index,c.messages.length-index,{role:'user',content:revised.trim().slice(0,4000)});
-      persistChats(); drawChat();
-      chatInput.value = revised.trim().slice(0,4000);
-      c.messages.pop();
+      if (busyChat) return;
+      chatEdit = {id:c.id,index};
+      chatInput.value = m.content;
+      chatInput.focus();
+      chatInput.setSelectionRange(chatInput.value.length,chatInput.value.length);
     }));
     if (m.slides?.length) {
+      const previews = element('div',undefined,'proposalList');
+      for (const proposal of m.slides) {
+        const preview = element('details');
+        preview.append(element('summary',proposal.title),element('p',proposal.body));
+        previews.append(preview);
+      }
+      bubble.append(previews);
       const target = state.decks.find(d => d.id === m.deckId);
       if (target) {
         const add = action(m.operation === 'replace' ? 'Apply rewrite' : 'Add ' + m.slides.length + ' slides',() => {
@@ -712,6 +810,7 @@ function drawChat() {
     }
     messages.append(bubble);
   }
+  if (c && busyChat === c.id) messages.append(element('p','Writing a response…','hint'));
   messages.scrollTop = messages.scrollHeight;
 }
 function ensureDeckIds() {
@@ -721,40 +820,44 @@ function ensureDeckIds() {
 $('openAssistant').onclick = () => {
   ensureDeckIds();
   if (!currentChat()) createChat();
-  chatPanel.hidden = false; document.body.classList.add('assistantOpen'); drawChat(); chatInput.focus();
+  chatPanel.hidden = false; document.body.classList.add('assistantOpen'); drawChat();
+  if (!mobileQuery.matches) chatInput.focus();
 };
 chatForm.onsubmit = async event => {
   event.preventDefault();
   const content = chatInput.value.trim();
-  if (!content || busy) return;
+  if (!content || busyChat) return;
   if (!currentChat()) createChat();
   const c = currentChat();
   ensureDeckIds();
+  if (chatEdit?.id === c.id) c.messages.splice(chatEdit.index);
+  chatEdit = null;
   const target = deck();
   const targetIndex = slideIndex;
   const originalText = JSON.stringify(target.slides[targetIndex]?.elements);
   if (!c.messages.length) c.title = content.slice(0,42);
   c.messages.push({role:'user',content});
-  chatInput.value = ''; busy = true; sendButton.disabled = true;
+  chatInput.value = ''; busyChat = c.id; sendButton.disabled = true;
   persistChats(); drawChat();
   try {
-    const context = target.slides.map(s => ({
+    const context = target.slides.slice(0,40).map(s => ({
       title:[...s.elements].filter(e => !e.image && !e.video).sort((a,b) => b.size-a.size)[0]?.text || '',
-      body:s.elements.filter(e => !e.image && !e.video).map(e => e.text).join('\n')
+      body:s.elements.filter(e => !e.image && !e.video).map(e => e.text).join('\n').slice(0,600)
     }));
     const result = await api('/api/chat',{
-      messages:c.messages.map(m => ({role:m.role,content:m.content})),
+      messages:c.messages.filter(m => !m.failed && m.content?.trim()).slice(-10).map(m => ({role:m.role,content:m.content.slice(0,2500)})),
       memory:memory.enabled ? memory.text : '',deck:context,title:target.title,activeSlide:targetIndex+1
     });
+    if (!result.reply?.trim()) throw new Error('The assistant returned an empty reply.');
     c.messages.push({role:'assistant',content:result.reply,slides:result.slides,deckId:target.id,operation:result.operation,targetIndex,originalText});
     if (memory.enabled && result.memory && !memory.text.includes(result.memory)) {
       memory.text = (memory.text + '\n' + result.memory).trim().slice(-2000);
       memoryText.value = memory.text;
     }
   } catch (error) {
-    c.messages.push({role:'assistant',content:error.message + ' You can edit your message and try again.'});
+    c.messages.push({role:'assistant',failed:true,content:error.message + ' You can edit your message and try again.'});
   } finally {
-    busy = false; sendButton.disabled = false; persistChats(); drawChat();
+    busyChat = null; sendButton.disabled = false; persistChats(); drawChat();
   }
 };
 let clipDatabase;
