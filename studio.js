@@ -75,7 +75,18 @@ body.home #editorHeader,body.home .workspace{display:none}
 .cardLabel{padding:12px 6px 6px}
 .top{position:sticky;top:0;z-index:6}
 .toolbar{gap:6px}.toolbar button{font-size:13px}
-#openAssistant{background:#ddede7;border-color:#bdd9ce;font-weight:700}
+.aiTools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 16px;background:#e7efe9;border-bottom:1px solid #c9dcd1}
+.aiTools span{font-size:12px;font-weight:750;color:#294a3e;margin-right:4px}
+.aiTools button{background:#fff;border-color:#bbcfc3;font-weight:650}
+#openAssistant{background:#213f38;color:white;border-color:#213f38}
+.templateSource{display:inline-block;padding:2px 6px 8px;color:#355c4e;font-size:11px}
+.templateTile{min-width:0}.templateTile .templateCard{width:100%}
+.slide[data-design="architecture"]::before{inset:0 0 0 57%;background:repeating-linear-gradient(135deg,#79859b55 0 1px,transparent 1px 12%);opacity:1;border-left:.8cqw solid #143f88}
+.slide[data-design="neon"]::before{width:42%;aspect-ratio:1;right:4%;top:10%;border:1cqw solid #ff77bd;border-radius:28%;transform:rotate(-25deg);box-shadow:0 0 4cqw #ef6cb088;opacity:.78}
+.slide[data-design="scrapbook"]::before{inset:7% 13%;background:#fff6df;transform:rotate(-4deg);opacity:1;box-shadow:1.5cqw 2cqw #b55c57}
+.slide[data-design="scrapbook"]::after{width:23%;height:10%;left:40%;top:4%;background:#c79137;transform:rotate(8deg);opacity:.65}
+.slide[data-design="physics"]::before{inset:8% 6% 8% 55%;background:radial-gradient(#182e23 12%,transparent 14%) 0 0 / 3cqw 3cqw,#b1fa51;border-radius:50%;opacity:1}
+
 .canvasarea{background-color:#edf0ee;background-image:radial-gradient(#c9d2cb 1px,transparent 1px)}
 .slide{border-radius:4px}
 .slide[data-design]::before,.slide[data-design]::after{content:'';position:absolute;pointer-events:none;color:inherit;opacity:.22}
@@ -198,9 +209,40 @@ const templates = [];
 for (let l=0;l<layouts.length;l++) for (let p=0;p<palettes.length;p++) for (let t=0;t<fontSizes.length;t++) {
   templates.push({layout:l,palette:p,type:t,name:designNames[l] + ' · ' + palettes[p][0] + ' · ' + (t+1)});
 }
-const featuredTemplates = [[0,0,4],[5,1,2],[8,3,6],[6,5,7]].map(([layout,palette,type]) =>
-  templates.find(t => t.layout === layout && t.palette === palette && t.type === type));
+const featuredTemplates = [
+  {id:'architecture', name:'Modern Architecture', category:'Business', palette:1, source:'basset-free-presentation-template/2579',
+    bg:'#f6f7fa',fg:'#152c54',title:'Built for\nwhat’s next', body:'A proposal for better spaces.', serif:false,
+    topics:[['The site','Describe the place and its constraints.'],['The proposal','Explain your design and the next decision.']]},
+  {id:'neon', name:'Neon Pitch Deck', category:'Pitch', palette:3, source:'neon-pitch-deck/52753',
+    bg:'#16112e',fg:'#fff2fb',title:'The next\nbig thing',body:'A pitch for an idea worth building.',serif:false,
+    topics:[['The opportunity','Who needs it and what changes for them?'],['The ask','Say what you need to move forward.']]},
+  {id:'scrapbook',name:'Vintage Scrapbook',category:'Creative',palette:9,source:'vintage-scrapbook-brainstorm-presentation/135313',
+    bg:'#d6a58e',fg:'#412b27',title:'Ideas in\nprogress',body:'Collect, connect, and choose.',serif:true,
+    topics:[['What we noticed','Collect the observations that sparked the idea.'],['What we’ll try','Choose one small experiment.']]},
+  {id:'physics',name:'Retro Physics Lesson',category:'Education',palette:0,source:'science-subject-for-middle-school-physics/27445',
+    bg:'#e5f1bc',fg:'#172e21',title:'Forces in\nmotion',body:'A lesson with a hands-on experiment.',serif:false,
+    topics:[['Make a prediction','What happens when the force changes?'],['Test your idea','Record the results and explain the pattern.']]}
+];
+function sourceLink(template) {
+  const link = element('a','SlidesCarnival original · CC BY 4.0','templateSource');
+  link.href = 'https://www.slidescarnival.com/template/' + template.source;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+function curatedSlide(t,title = t.title,body = t.body) {
+  const scrapbook = t.id === 'scrapbook';
+  const left = scrapbook ? 22 : 8;
+  const elements = [
+    makeText(t.category.toUpperCase(),left,15,16,t.fg,true),
+    makeText(title,left,31,scrapbook ? 68 : 71,t.fg,true,t.serif),
+    makeText(body,left,77,21,t.fg)
+  ];
+  for (const e of elements) e.width = scrapbook ? 58 : 49;
+  return {bg:t.bg,fg:t.fg,design:t.id,source:t.id,elements};
+}
 function templateSlide(t, heading = 'Your presentation', body = 'Add your key message here.') {
+  if (t.source) return curatedSlide(t,heading,body);
   const [,bg,fg] = palettes[t.palette];
   const [ax,ay,tx,ty,bx,by,size] = layouts[t.layout];
   const s = {bg,fg,design:t.layout % 4,rings:false,elements:[
@@ -217,7 +259,10 @@ const search = element('input');
 search.placeholder = 'Search palettes or layouts';
 const paletteFilter = element('select');
 paletteFilter.append(new Option('All palettes',''),...palettes.map((p,i) => new Option(p[0],i)));
-filters.append(search,paletteFilter);
+const collection = element('select');
+collection.setAttribute('aria-label','Template collection');
+collection.append(new Option('Curated web templates','curated'),new Option('Studio variations','all'));
+filters.append(collection,search,paletteFilter);
 const templateGrid = element('div',undefined,'templateGrid');
 const pager = element('div',undefined);
 pager.id = 'templatePages';
@@ -226,11 +271,12 @@ let galleryHome = false;
 function templateCard(t,fromHome) {
   const card = action('',() => {
       if (fromHome) {
-        state.decks.push({title:designNames[t.layout] + ' presentation',slides:[
+        const slides = t.source ? [curatedSlide(t),...t.topics.map(([title,body]) => curatedSlide(t,title,body))] : [
           templateSlide(t,designNames[t.layout],'Introduce your topic in one sentence.'),
           templateSlide({...t,layout:(t.layout+3)%layouts.length},'The main idea','Explain the point you want the audience to remember.'),
           templateSlide(t,'What comes next?','Close with a decision, takeaway or next step.')
-        ]});
+        ];
+        state.decks.push({title:t.source ? t.name : designNames[t.layout] + ' presentation',slides});
         state.active = state.decks.length-1;
         slideIndex = 0;
       } else {
@@ -244,17 +290,20 @@ function templateCard(t,fromHome) {
           Object.assign(e, {x:style.x,y:Math.min(90,style.y+offset),width:style.width,
             size:style.size,color:design.fg,bold:style.bold,serif:style.serif});
         });
-        Object.assign(old,{bg:design.bg,fg:design.fg,rings:design.rings,design:design.design});
+        Object.assign(old,{bg:design.bg,fg:design.fg,rings:design.rings,design:design.design,source:design.source});
       }
       selected = -1; save(); gallery.close(); openEditor();
   },'templateCard');
-  card.append(makeSlide(templateSlide(t,designNames[t.layout],'Presentation template'),false),
+  card.append(makeSlide(t.source ? curatedSlide(t) : templateSlide(t,designNames[t.layout],'Presentation template'),false),
     element('span',t.name,'cardLabel'));
-  return card;
+  if (!t.source) return card;
+  const tile = element('div',undefined,'templateTile');
+  tile.append(card,sourceLink(t));
+  return tile;
 }
 function drawGallery() {
   const q = search.value.toLowerCase();
-  const filtered = templates.filter(t => (!q || t.name.toLowerCase().includes(q)) &&
+  const filtered = (collection.value === 'curated' ? featuredTemplates : templates).filter(t => (!q || t.name.toLowerCase().includes(q)) &&
     (paletteFilter.value === '' || t.palette === Number(paletteFilter.value)));
   const pages = Math.max(1,Math.ceil(filtered.length/24));
   galleryPage = Math.min(galleryPage,pages-1);
@@ -269,10 +318,10 @@ function drawGallery() {
   pager.replaceChildren(back,element('span','Page ' + (galleryPage+1) + ' of ' + pages + ' · ' + filtered.length + ' templates'),next);
 }
 function openGallery(fromHome) {
-  galleryHome = fromHome; galleryPage = 0; search.value = ''; paletteFilter.value = '';
+  galleryHome = fromHome; galleryPage = 0; collection.value = 'curated'; search.value = ''; paletteFilter.value = '';
   drawGallery(); gallery.showModal();
 }
-search.oninput = paletteFilter.onchange = () => { galleryPage = 0; drawGallery(); };
+collection.onchange = search.oninput = paletteFilter.onchange = () => { galleryPage = 0; drawGallery(); };
 gallery.append(filters,templateGrid,pager);
 document.querySelector('.toolbar').prepend(action('▦ Templates',() => openGallery(false)));
 
@@ -356,7 +405,7 @@ genForm.onsubmit = async event => {
   finally { genButton.disabled = false; }
 };
 generator.append(genForm,genStatus,genPreview);
-document.querySelector('.toolbar').append(action('✧ Generate image',() => generator.showModal()));
+$('aiTools').append(action('Generate image',() => generator.showModal()));
 
 const originalMakeSlide = makeSlide;
 makeSlide = function(s, editable) {
@@ -695,7 +744,7 @@ videoStatus.setAttribute('role','status');
 const videoResult = element('div');
 videoForm.append(videoPrompt,element('p','Grok Video Lite · 5 seconds · 480p · Uses paid API credits.','hint'),videoSubmit);
 videoTool.append(videoForm,videoStatus,videoResult);
-document.querySelector('.toolbar').append(action('▸ Generate video',() => videoTool.showModal()));
+$('aiTools').append(action('Generate video',() => videoTool.showModal()));
 let previewUrl;
 videoForm.onsubmit = async event => {
   event.preventDefault();
@@ -761,6 +810,13 @@ render = function() {
   deck().lastSlide = slideIndex;
   save();
   baseRender();
+  const source = featuredTemplates.find(template => template.id === slide().source);
+  const credit = $('templateCredit');
+  credit.hidden = !source;
+  if (source) {
+    credit.href = sourceLink(source).href;
+    credit.textContent = 'Adapted from SlidesCarnival · CC BY 4.0';
+  }
   if (!chatPanel.hidden) drawChat();
 };
 render();

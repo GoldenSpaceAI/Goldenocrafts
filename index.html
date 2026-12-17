@@ -78,11 +78,12 @@ dialog::backdrop{background:#171a14}
 <div id="thumbs"></div>
 </aside>
 <section class="stage" aria-label="Presentation editor">
+<div class="aiTools" id="aiTools" aria-label="AI tools"><span>AI tools</span><button id="openAssistant" type="button">AI Assistant</button></div>
 <div class="toolbar">
-<button id="openPhotos">▧ Photos</button><button id="openAssistant">✦ Assistant</button><button id="addText">＋ Text</button><button id="duplicate">Duplicate slide</button><button id="up" aria-label="Move slide earlier">↑</button><button id="down" aria-label="Move slide later">↓</button><button id="deleteSlide">Delete slide</button>
+<button id="openPhotos">Search stock photos</button><button id="addText">＋ Text</button><button id="duplicate">Duplicate slide</button><button id="up" aria-label="Move slide earlier">↑</button><button id="down" aria-label="Move slide later">↓</button><button id="deleteSlide">Delete slide</button>
 </div>
 <div class="canvasarea" id="canvas"></div>
-<div class="bottom"><span id="count"></span><span>16:9 widescreen</span></div>
+<div class="bottom"><span id="count"></span><a id="templateCredit" hidden target="_blank" rel="noopener noreferrer"></a><span>16:9 widescreen</span></div>
 </section>
 <aside class="inspector" aria-label="Design controls">
 <div><h2>Slide design</h2>
