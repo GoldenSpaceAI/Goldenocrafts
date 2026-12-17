@@ -63,7 +63,8 @@ dialog::backdrop{background:#171a14}
 </style>
 </head>
 <body>
-<header class="top">
+<header class="top" id="editorHeader">
+<button id="homeButton" title="Back to home">⌂ Home</button>
 <div class="brand"><span class="mark" aria-hidden="true">✦</span>Goldenocrafts</div>
 <select id="decks" aria-label="Switch presentation"></select>
 <button id="newDeck">New presentation</button>
@@ -78,7 +79,7 @@ dialog::backdrop{background:#171a14}
 </aside>
 <section class="stage" aria-label="Presentation editor">
 <div class="toolbar">
-<button id="addText">＋ Text</button><button id="duplicate">Duplicate slide</button><button id="up" aria-label="Move slide earlier">↑</button><button id="down" aria-label="Move slide later">↓</button><button id="deleteSlide">Delete slide</button>
+<button id="openPhotos">▧ Photos</button><button id="openAssistant">✦ Assistant</button><button id="addText">＋ Text</button><button id="duplicate">Duplicate slide</button><button id="up" aria-label="Move slide earlier">↑</button><button id="down" aria-label="Move slide later">↓</button><button id="deleteSlide">Delete slide</button>
 </div>
 <div class="canvasarea" id="canvas"></div>
 <div class="bottom"><span id="count"></span><span>16:9 widescreen</span></div>
@@ -184,7 +185,13 @@ function renderSlides() {
 function applyStyle(node, e) {
   node.style.left = e.x + '%';
   node.style.top = e.y + '%';
-  node.style.width = Math.min(83, 99 - e.x) + '%';
+  node.style.width = Math.min(e.width || 83, 99 - e.x) + '%';
+  if (e.image) {
+    node.style.height = (e.height || 48) + '%';
+    node.style.overflow = 'hidden';
+  } else {
+    node.style.minHeight = (e.height || 0) + '%';
+  }
   node.style.fontSize = e.size / 10 + 'cqw';
   node.style.color = e.color;
   node.style.fontWeight = e.bold ? '700' : '400';
@@ -203,9 +210,40 @@ function makeSlide(s, editable) {
   s.elements.forEach((e,index) => {
     const node = document.createElement('div');
     node.className = 'element';
-    node.textContent = e.text;
+    if (e.image) {
+      const image = document.createElement('img');
+      image.src = e.image;
+      image.alt = e.alt || 'Pexels photo';
+      image.style.cssText = 'width:100%;height:100%;display:block;object-fit:cover;pointer-events:none';
+      image.style.objectPosition = (e.cropX ?? 50) + '% ' + (e.cropY ?? 50) + '%';
+      image.style.transform = 'scale(' + (e.zoom || 1) + ')';
+      image.style.transformOrigin = (e.cropX ?? 50) + '% ' + (e.cropY ?? 50) + '%';
+      node.append(image);
+    } else node.textContent = e.text;
     applyStyle(node,e);
-    if (editable) {
+    if (editable && e.image) {
+      node.onpointerdown = event => {
+        if (!event.altKey && !event.shiftKey) return;
+        event.preventDefault();
+        node.focus();
+        node.setPointerCapture(event.pointerId);
+        const rect = paper.getBoundingClientRect();
+        const start = {x:event.clientX, y:event.clientY, left:e.x, top:e.y};
+        node.onpointermove = move => {
+          e.x = clamp(start.left + (move.clientX - start.x) / rect.width * 100, 0, 90);
+          e.y = clamp(start.top + (move.clientY - start.y) / rect.height * 100, 0, 95);
+          applyStyle(node,e);
+        };
+        node.onlostpointercapture = () => { node.onpointermove = null; save(); };
+      };
+      node.tabIndex = 0;
+      node.onfocus = () => {
+        selected = index;
+        for (const n of paper.querySelectorAll('.element')) n.classList.toggle('selected', n === node);
+        renderInspector();
+      };
+    }
+    if (editable && !e.image) {
       node.contentEditable = 'plaintext-only';
       node.setAttribute('role','textbox');
       node.setAttribute('aria-label','Slide text ' + (index + 1));
@@ -222,7 +260,8 @@ function makeSlide(s, editable) {
         renderSlides();
       };
       node.onpointerdown = event => {
-        if (!event.altKey || event.button !== 0) return;
+        if (event.button !== 0 || event.detail > 1 || event.target !== node) return;
+        if (!event.altKey && !event.shiftKey) return;
         event.preventDefault();
         node.focus();
         node.setPointerCapture(event.pointerId);
@@ -363,5 +402,6 @@ $('player').addEventListener('keydown', event => {
 render();
 save();
 </script>
+<script src="/studio.js"></script>
 </body>
 </html>
