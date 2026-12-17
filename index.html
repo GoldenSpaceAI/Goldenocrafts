@@ -186,7 +186,7 @@ function applyStyle(node, e) {
   node.style.left = e.x + '%';
   node.style.top = e.y + '%';
   node.style.width = Math.min(e.width || 83, 99 - e.x) + '%';
-  if (e.image) {
+  if (e.image || e.video) {
     node.style.height = (e.height || 48) + '%';
     node.style.overflow = 'hidden';
   } else {
@@ -197,9 +197,14 @@ function applyStyle(node, e) {
   node.style.fontWeight = e.bold ? '700' : '400';
   node.style.fontFamily = e.serif ? 'Georgia,serif' : 'inherit';
 }
+function imageCrop(e) {
+  return 'inset(' + ['cropTop','cropRight','cropBottom','cropLeft']
+    .map(edge => (e[edge] || 0) + '%').join(' ') + ')';
+}
 function makeSlide(s, editable) {
   const paper = document.createElement('div');
   paper.className = 'slide';
+  if (s.design !== undefined) paper.dataset.design = s.design;
   paper.style.background = s.bg;
   paper.style.color = s.fg;
   if (s.rings) {
@@ -210,7 +215,20 @@ function makeSlide(s, editable) {
   s.elements.forEach((e,index) => {
     const node = document.createElement('div');
     node.className = 'element';
-    if (e.image) {
+    if (e.video) {
+      const video = document.createElement('video');
+      video.style.cssText = 'width:100%;height:100%;object-fit:cover;background:#14231f';
+      video.preload = 'metadata';
+      video.muted = true;
+      video.playsInline = true;
+      video.controls = !editable;
+      video.style.pointerEvents = editable ? 'none' : '';
+      video.setAttribute('aria-label', e.alt || 'Generated video');
+      node.append(video);
+      loadClip(e.video).then(src => { video.src = src; }).catch(() => {
+        node.textContent = 'Video unavailable on this device';
+      });
+    } else if (e.image) {
       const image = document.createElement('img');
       image.src = e.image;
       image.alt = e.alt || 'Pexels photo';
@@ -218,10 +236,14 @@ function makeSlide(s, editable) {
       image.style.objectPosition = (e.cropX ?? 50) + '% ' + (e.cropY ?? 50) + '%';
       image.style.transform = 'scale(' + (e.zoom || 1) + ')';
       image.style.transformOrigin = (e.cropX ?? 50) + '% ' + (e.cropY ?? 50) + '%';
-      node.append(image);
+      const frame = document.createElement('div');
+      frame.style.cssText = 'width:100%;height:100%;pointer-events:none;overflow:hidden';
+      frame.style.clipPath = imageCrop(e);
+      frame.append(image);
+      node.append(frame);
     } else node.textContent = e.text;
     applyStyle(node,e);
-    if (editable && e.image) {
+    if (editable && (e.image || e.video)) {
       node.onpointerdown = event => {
         if (!event.altKey && !event.shiftKey) return;
         event.preventDefault();
@@ -243,7 +265,7 @@ function makeSlide(s, editable) {
         renderInspector();
       };
     }
-    if (editable && !e.image) {
+    if (editable && !e.image && !e.video) {
       node.contentEditable = 'plaintext-only';
       node.setAttribute('role','textbox');
       node.setAttribute('aria-label','Slide text ' + (index + 1));
@@ -346,6 +368,8 @@ $('addText').onclick = () => {
   selected = s.elements.push(makeText('New text',8,y,40,s.fg,true)) - 1;
   commit();
   const node = $('canvas').querySelector('.selected');
+  node.contentEditable = 'plaintext-only';
+  node.style.cursor = 'text';
   node.focus();
   const range = document.createRange();
   range.selectNodeContents(node);
@@ -399,8 +423,6 @@ $('player').addEventListener('keydown', event => {
     changePlayer(event.key === 'ArrowLeft' ? -1 : 1);
   }
 });
-render();
-save();
 </script>
 <script src="/studio.js"></script>
 </body>

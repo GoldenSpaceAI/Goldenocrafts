@@ -58,6 +58,37 @@ body.home #editorHeader,body.home .workspace{display:none}
 #cropControls input[type=range]{width:90px}
 #cropControls label{font-size:12px}
 .designTag{font:700 10px system-ui;color:#656858;padding:0 5px 7px;display:block}
+
+:root{--line:#e3e4e0;--paper:#fff;--green:#213f38;--gold:#f4c870;background:#f0f2ef}
+.homeNav{background:#fff;position:sticky;top:0;z-index:5;padding-block:14px}
+.homeLinks{display:flex;gap:8px}.homeLinks button:not(.primary){border-color:transparent}
+.homeHero{background:#162f2b;border-radius:24px;margin:24px clamp(14px,4vw,64px) 0;padding:clamp(32px,5vw,76px);min-height:400px}
+.homeHero h1{color:#fff5df;max-width:650px}
+.homeHero p{color:#cedbd6}
+.heroCard:nth-child(1){background:#809bab}
+.heroCard:nth-child(2){background:#e9c78c;transform:translate(-8%,0) rotate(-9deg);font-size:clamp(24px,4vw,60px)}
+.heroCard:nth-child(2):after{box-shadow:0 0 0 14px #e9c78c,0 0 0 15px #677159}
+.homeContent{scroll-margin-top:80px}.sectionHeader{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.featured .cardGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.deckCard,.templateCard{transition:box-shadow .18s,transform .18s;padding:9px}
+.deckCard:hover,.templateCard:hover{transform:translateY(-3px);box-shadow:0 9px 24px #18322718}
+.cardLabel{padding:12px 6px 6px}
+.top{position:sticky;top:0;z-index:6}
+.toolbar{gap:6px}.toolbar button{font-size:13px}
+#openAssistant{background:#ddede7;border-color:#bdd9ce;font-weight:700}
+.canvasarea{background-color:#edf0ee;background-image:radial-gradient(#c9d2cb 1px,transparent 1px)}
+.slide{border-radius:4px}
+.slide[data-design]::before,.slide[data-design]::after{content:'';position:absolute;pointer-events:none;color:inherit;opacity:.22}
+.slide[data-design="0"]::before{inset:7%;border:1px solid currentColor}
+.slide[data-design="1"]::before{width:37%;height:100%;right:0;background:currentColor;opacity:.11}
+.slide[data-design="1"]::after{width:30%;aspect-ratio:1;right:4%;top:12%;border:1px solid;border-radius:50%}
+.slide[data-design="2"]::before{inset:8% 7%;border-block:1px solid currentColor}
+.slide[data-design="3"]::before{width:50%;aspect-ratio:1;right:-13%;top:-24%;border:1px solid;border-radius:50%;box-shadow:0 0 0 9cqw currentColor;opacity:.12}
+body.assistantOpen .workspace{margin-right:min(390px,32vw)}
+body.assistantOpen .chatPanel{width:min(380px,31vw)}
+.assistantShortcuts button{font-size:11px;padding:5px 8px}
+@media(max-width:1050px){body.assistantOpen .workspace{margin-right:0}body.assistantOpen .chatPanel{width:min(390px,calc(100vw - 24px))}}
+@media(max-width:550px){.homeHero{min-height:0}.homeLinks button{padding:6px}.homeLinks .primary{display:none}.sectionHeader h2{font-size:24px}}
 @media(max-width:700px){.homeHero{grid-template-columns:1fr}.heroArt{max-height:240px}.chatPanel{top:12px}}
 `;
 document.head.append(studioStyle);
@@ -98,14 +129,17 @@ function writeStore(name, value) {
   catch { alert('Browser storage is full. Free some space before saving more images or chats.'); return false; }
 }
 function openEditor() { document.body.classList.remove('home'); render(); }
-function goHome() { document.body.classList.add('home'); renderHome(); }
+function goHome() { document.body.classList.add('home'); document.body.classList.remove('assistantOpen'); chatPanel.hidden = true; renderHome(); }
 
 const home = element('section',undefined);
 home.id = 'studioHome';
 const nav = element('nav',undefined,'homeNav');
 const brand = element('div',undefined,'brand');
 brand.append(element('span','✦','mark'),document.createTextNode('Goldenocrafts'));
-nav.append(brand,action('Open studio',openEditor,'primary'));
+const homeLinks = element('div',undefined,'homeLinks');
+homeLinks.append(action('Templates',() => featured.scrollIntoView({behavior:'smooth'})),
+  action('Projects',() => recent.scrollIntoView({behavior:'smooth'})),action('Open editor',openEditor,'primary'));
+nav.append(brand,homeLinks);
 const hero = element('div',undefined,'homeHero');
 const heroCopy = element('div');
 heroCopy.append(element('div','PRESENTATION STUDIO','eyebrow'),element('h1','Ideas, beautifully presented.'),
@@ -119,16 +153,22 @@ heroArt.setAttribute('aria-hidden','true');
 heroArt.append(element('div','','heroCard'),element('div','A new perspective','heroCard'));
 hero.append(heroCopy,heroArt);
 const recent = element('div',undefined,'homeContent');
-home.append(nav,hero,recent);
+const featured = element('section',undefined,'homeContent featured');
+home.append(nav,hero,featured,recent);
 document.body.prepend(home);
 function renderHome() {
-  recent.replaceChildren(element('h2','Your presentations'));
+  const heading = element('div',undefined,'sectionHeader');
+  heading.append(element('h2','Templates'),action('Browse all templates',() => openGallery(true)));
+  const featuredGrid = element('div',undefined,'cardGrid');
+  for (const template of featuredTemplates) featuredGrid.append(templateCard(template,true));
+  featured.replaceChildren(heading,featuredGrid);
+  recent.replaceChildren(element('h2','Your projects'));
   const grid = element('div',undefined,'cardGrid');
   state.decks.forEach((d,i) => {
     const card = action('',() => {
-      state.active = i; slideIndex = 0; selected = -1; save(); openEditor();
+      state.active = i; slideIndex = Math.min(d.lastSlide || 0,d.slides.length-1); selected = -1; save(); openEditor();
     },'deckCard');
-    card.append(makeSlide(d.slides[0],false),element('span',d.title || 'Untitled presentation','cardLabel'),
+    card.append(makeSlide(d.slides[Math.min(d.lastSlide || 0,d.slides.length-1)],false),element('span',d.title || 'Untitled presentation','cardLabel'),
       element('span',d.slides.length + ' slides','designTag'));
     grid.append(card);
   });
@@ -152,16 +192,20 @@ const layouts = [
   [8,15,8,40,48,70,68], [12,10,12,24,12,66,58]
 ];
 const fontSizes = [60,65,70,75,80,85,90,68,76,84];
+const designNames = ['Editorial','Perspective','Field Notes','Briefing','Studio','Research',
+  'Portfolio','Manifesto','Showcase','Classroom','Lookbook','Report'];
 const templates = [];
 for (let l=0;l<layouts.length;l++) for (let p=0;p<palettes.length;p++) for (let t=0;t<fontSizes.length;t++) {
-  templates.push({layout:l,palette:p,type:t,name:palettes[p][0] + ' · Layout ' + (l+1) + ' · Type ' + (t+1)});
+  templates.push({layout:l,palette:p,type:t,name:designNames[l] + ' · ' + palettes[p][0] + ' · ' + (t+1)});
 }
+const featuredTemplates = [[0,0,4],[5,1,2],[8,3,6],[6,5,7]].map(([layout,palette,type]) =>
+  templates.find(t => t.layout === layout && t.palette === palette && t.type === type));
 function templateSlide(t, heading = 'Your presentation', body = 'Add your key message here.') {
   const [,bg,fg] = palettes[t.palette];
   const [ax,ay,tx,ty,bx,by,size] = layouts[t.layout];
-  const s = {bg,fg,rings:t.layout % 3 === 0,elements:[
-    makeText('GOLDENOCRAFTS',ax,ay,15,fg,true),
-    makeText(heading,tx,ty,Math.min(size,fontSizes[t.type]),fg,true,t.type % 2 === 0),
+  const s = {bg,fg,design:t.layout % 4,rings:false,elements:[
+    makeText(designNames[t.layout].toUpperCase(),ax,ay,15,fg,true),
+    makeText(heading,tx,ty,Math.round(size * fontSizes[t.type] / 85),fg,true,t.type % 2 === 0),
     makeText(body,bx,by,23,fg,false,t.type % 3 === 0)
   ]};
   for (const e of s.elements) e.width = e.x >= 48 ? 46 : 82;
@@ -179,6 +223,35 @@ const pager = element('div',undefined);
 pager.id = 'templatePages';
 let galleryPage = 0;
 let galleryHome = false;
+function templateCard(t,fromHome) {
+  const card = action('',() => {
+      if (fromHome) {
+        state.decks.push({title:designNames[t.layout] + ' presentation',slides:[
+          templateSlide(t,designNames[t.layout],'Introduce your topic in one sentence.'),
+          templateSlide({...t,layout:(t.layout+3)%layouts.length},'The main idea','Explain the point you want the audience to remember.'),
+          templateSlide(t,'What comes next?','Close with a decision, takeaway or next step.')
+        ]});
+        state.active = state.decks.length-1;
+        slideIndex = 0;
+      } else {
+        const old = slide();
+        const design = templateSlide(t);
+        const texts = old.elements.filter(e => !e.image && !e.video).sort((a,b) => b.size-a.size);
+        const positions = [design.elements[1],design.elements[2],design.elements[0]];
+        texts.forEach((e,i) => {
+          const style = positions[i % positions.length];
+          const offset = Math.floor(i / positions.length) * 8;
+          Object.assign(e, {x:style.x,y:Math.min(90,style.y+offset),width:style.width,
+            size:style.size,color:design.fg,bold:style.bold,serif:style.serif});
+        });
+        Object.assign(old,{bg:design.bg,fg:design.fg,rings:design.rings,design:design.design});
+      }
+      selected = -1; save(); gallery.close(); openEditor();
+  },'templateCard');
+  card.append(makeSlide(templateSlide(t,designNames[t.layout],'Presentation template'),false),
+    element('span',t.name,'cardLabel'));
+  return card;
+}
 function drawGallery() {
   const q = search.value.toLowerCase();
   const filtered = templates.filter(t => (!q || t.name.toLowerCase().includes(q)) &&
@@ -187,28 +260,7 @@ function drawGallery() {
   galleryPage = Math.min(galleryPage,pages-1);
   templateGrid.replaceChildren();
   for (const t of filtered.slice(galleryPage*24,galleryPage*24+24)) {
-    const card = action('',() => {
-      if (galleryHome) {
-        state.decks.push({title:t.name,slides:[templateSlide(t)]});
-        state.active = state.decks.length-1;
-        slideIndex = 0;
-      } else {
-        const old = slide();
-        const design = templateSlide(t);
-        const texts = old.elements.filter(e => !e.image).sort((a,b) => b.size-a.size);
-        const positions = [design.elements[1],design.elements[2],design.elements[0]];
-        texts.forEach((e,i) => {
-          const style = positions[i % positions.length];
-          const offset = Math.floor(i / positions.length) * 8;
-          Object.assign(e, {x:style.x,y:Math.min(90,style.y+offset),width:style.width,
-            size:style.size,color:design.fg,bold:style.bold,serif:style.serif});
-        });
-        Object.assign(old,{bg:design.bg,fg:design.fg,rings:design.rings});
-      }
-      selected = -1; save(); gallery.close(); openEditor();
-    },'templateCard');
-    card.append(makeSlide(templateSlide(t),false),element('span',t.name,'cardLabel'));
-    templateGrid.append(card);
+    templateGrid.append(templateCard(t,galleryHome));
   }
   const back = action('Previous',() => { galleryPage--; drawGallery(); });
   const next = action('Next',() => { galleryPage++; drawGallery(); });
@@ -240,19 +292,24 @@ photoSubmit.type = 'submit';
 photoForm.append(photoQuery,photoSubmit);
 const photoStatus = element('p','','hint');
 const photoGrid = element('div',undefined,'photoGrid');
+let photoSearch = 0;
 photoForm.onsubmit = async event => {
-  event.preventDefault(); photoStatus.textContent = 'Searching…'; photoGrid.replaceChildren();
+  event.preventDefault(); const searchId = ++photoSearch; photoStatus.textContent = 'Searching…'; photoGrid.replaceChildren();
   try {
     const result = await api('/api/photos?query=' + encodeURIComponent(photoQuery.value));
+    if (searchId !== photoSearch) return;
     photoStatus.textContent = result.photos.length ? 'Photos from Pexels' : 'No photos found.';
     for (const photo of result.photos) {
       const card = action('',() => { placeImage(photo.src,photo.alt); photos.close(); });
       const img = element('img');
       img.src = photo.thumbnail; img.alt = photo.alt; img.loading = 'lazy';
-      card.append(img,element('span',photo.photographer + ' · Pexels'));
-      photoGrid.append(card);
+      card.append(img,element('span','Add photo'));
+      const credit = element('a',photo.photographer + ' · Pexels','hint');
+      credit.href = photo.url; credit.target = '_blank'; credit.rel = 'noopener noreferrer';
+      const tile = element('div');
+      tile.append(card,credit); photoGrid.append(tile);
     }
-  } catch (error) { photoStatus.textContent = error.message; }
+  } catch (error) { if (searchId === photoSearch) photoStatus.textContent = error.message; }
 };
 photos.append(photoForm,photoStatus,photoGrid);
 $('openPhotos').onclick = () => photos.showModal();
@@ -307,7 +364,46 @@ makeSlide = function(s, editable) {
   if (!editable) return paper;
   paper.querySelectorAll('.element').forEach((node,index) => {
     const e = s.elements[index];
-    if (!e.image) {
+    const isText = !e.image && !e.video;
+    node.tabIndex = 0;
+    node.style.cursor = 'grab';
+    node.contentEditable = 'false';
+    node.onpointerdown = event => {
+      if (event.button !== 0 || node.isContentEditable || event.target !== node) return;
+      node.focus();
+      const rect = paper.getBoundingClientRect();
+      const start = {x:event.clientX,y:event.clientY,left:e.x,top:e.y};
+      node.setPointerCapture(event.pointerId);
+      node.onpointermove = move => {
+        const dx = move.clientX - start.x;
+        const dy = move.clientY - start.y;
+        if (Math.hypot(dx,dy) < 3) return;
+        e.x = clamp(start.left + dx/rect.width*100,0,95);
+        e.y = clamp(start.top + dy/rect.height*100,0,95);
+        applyStyle(node,e);
+      };
+      node.onlostpointercapture = () => {
+        node.onpointermove = null;
+        save(); renderInspector(); renderSlides();
+      };
+    };
+    if (isText) {
+      const edit = () => {
+        node.contentEditable = 'plaintext-only';
+        node.style.cursor = 'text';
+        node.focus();
+      };
+      node.ondblclick = edit;
+      node.onkeydown = event => {
+        if (event.key === 'Enter' && !node.isContentEditable) { event.preventDefault(); edit(); }
+        if (event.key === 'Escape' && node.isContentEditable) node.blur();
+      };
+      node.onblur = () => {
+        node.contentEditable = 'false';
+        node.style.cursor = 'grab';
+      };
+    }
+    if (!e.image && !e.video) {
       node.oninput = () => {
         const copy = node.cloneNode(true);
         copy.querySelectorAll('.elementHandle,.elementResize').forEach(n => n.remove());
@@ -357,12 +453,17 @@ renderInspector = function() {
   const e = item();
   if (!e) return;
   const fields = [['width','Width',5,95,1],['height','Height',5,95,1]];
-  if (e.image) fields.push(['cropX','Crop horizontal',0,100,1],['cropY','Crop vertical',0,100,1],['zoom','Crop zoom',1,3,0.1]);
+  if (e.image) fields.push(
+    ['cropLeft','Crop left',0,95,1],['cropRight','Crop right',0,95,1],
+    ['cropTop','Crop top',0,95,1],['cropBottom','Crop bottom',0,95,1],
+    ['cropX','Image horizontal position',0,100,1],['cropY','Image vertical position',0,100,1],['zoom','Crop zoom',1,3,0.1]
+  );
+  const opposite = {cropLeft:'cropRight',cropRight:'cropLeft',cropTop:'cropBottom',cropBottom:'cropTop'};
   for (const [key,label,min,max,step] of fields) {
     const row = element('label',label);
     const input = element('input');
-    input.type = 'range'; input.min = min; input.max = max; input.step = step;
-    input.value = e[key] ?? ({width:83,height:30,cropX:50,cropY:50,zoom:1}[key]);
+    input.type = 'range'; input.min = min; input.max = opposite[key] ? 95 - (e[opposite[key]] || 0) : max; input.step = step;
+    input.value = e[key] ?? ({width:83,height:30,cropX:50,cropY:50,zoom:1}[key] ?? 0);
     input.oninput = () => {
       e[key] = Number(input.value);
       const node = $('canvas').querySelectorAll('.element')[selected];
@@ -370,6 +471,7 @@ renderInspector = function() {
         applyStyle(node,e);
         const img = node.querySelector('img');
         if (img) {
+          img.parentElement.style.clipPath = imageCrop(e);
           img.style.objectPosition = (e.cropX ?? 50) + '% ' + (e.cropY ?? 50) + '%';
           img.style.transformOrigin = img.style.objectPosition;
           img.style.transform = 'scale(' + (e.zoom || 1) + ')';
@@ -377,10 +479,11 @@ renderInspector = function() {
       }
       save();
     };
+    if (opposite[key]) input.onchange = () => renderInspector();
     row.append(input); extraControls.append(row);
   }
 };
-$('hint').textContent = 'Select an object. Drag its move or resize handle to arrange it. Image controls include cropping.';
+$('hint').textContent = 'Drag objects to move them. Double-click text to edit it. Use the corner handle to resize.';
 
 const chatKey = 'goldenocrafts.chats.v1';
 const memoryKey = 'goldenocrafts.memory.v1';
@@ -398,7 +501,7 @@ const chatPanel = element('section',undefined,'chatPanel');
 chatPanel.hidden = true;
 chatPanel.setAttribute('aria-label','Presentation assistant');
 const chatHead = element('div',undefined,'dialogHead');
-chatHead.append(element('h2','✦ Design assistant'),action('Close',() => { chatPanel.hidden = true; }));
+chatHead.append(element('h2','✦ Design assistant'),action('Close',() => { chatPanel.hidden = true; document.body.classList.remove('assistantOpen'); }));
 const chatSelect = element('select');
 chatSelect.setAttribute('aria-label','Choose chat');
 chatSelect.onchange = () => { activeChat = chatSelect.value; drawChat(); };
@@ -426,7 +529,15 @@ const chatInput = element('textarea'); chatInput.id = 'chatInput';
 chatInput.placeholder = 'Ask about your presentation…'; chatInput.required = true; chatInput.maxLength = 4000;
 const sendButton = element('button','Send','primary'); sendButton.type = 'submit';
 chatForm.append(chatInput,sendButton);
-chatPanel.append(chatHead,chatSelect,chatActions,messages,chatForm);
+const chatContext = element('p','','hint');
+const chatShortcuts = element('div',undefined,'toolRow assistantShortcuts');
+for (const [label,prompt] of [
+  ['Draft a deck','Ask me for the topic, audience and length if needed, then draft a presentation.'],
+  ['Rewrite this slide','Rewrite the selected slide. Keep the point and make the wording concise.'],
+  ['Speaker notes','Write short speaker notes for the selected slide.'],
+  ['Review design','Review my selected slide and suggest concrete design and visual improvements.']
+]) chatShortcuts.append(action(label,() => { chatInput.value = prompt; chatInput.focus(); }));
+chatPanel.append(chatHead,chatSelect,chatActions,chatContext,chatShortcuts,messages,chatForm);
 document.body.append(chatPanel);
 const memoryDialog = dialog('Assistant memory');
 const memoryEnabled = element('input'); memoryEnabled.type = 'checkbox'; memoryEnabled.checked = memory.enabled;
@@ -437,19 +548,25 @@ memoryDialog.append(memoryLabel,memoryText,action('Save memory',() => {
   memory = {enabled:memoryEnabled.checked,text:memoryText.value.trim()};
   persistChats(); memoryDialog.close();
 },'primary'),action('Clear memory',() => { memoryText.value = ''; memory.text = ''; persistChats(); }));
+function draftSlide(proposal, existing, index) {
+  const template = featuredTemplates[index % featuredTemplates.length];
+  const design = templateSlide(template,proposal.title,proposal.body);
+  design.elements.shift();
+  const [title,body] = design.elements;
+  Object.assign(title,{x:8,y:14,width:84,size:proposal.title.length > 65 ? 42 : 57});
+  Object.assign(body,{x:8,y:45,width:84,size:proposal.body.length > 300 ? 17 : 24});
+  if (existing) for (const e of design.elements) e.color = existing.fg;
+  return design;
+}
 function applySlides(proposals, target) {
   if (!state.decks.includes(target)) return;
-  for (const p of proposals) {
-    const s = blank(themes[0]);
-    s.rings = true;
-    s.elements = [makeText(p.title,8,20,58,s.fg,true,true),makeText(p.body,8,50,26,s.fg)];
-    target.slides.push(s);
-  }
+  proposals.forEach((p,i) => target.slides.push(draftSlide(p,null,i)));
   state.active = state.decks.indexOf(target);
   slideIndex = target.slides.length-proposals.length;
   selected = -1; save(); openEditor();
 }
 function drawChat() {
+  chatContext.textContent = (deck().title || 'Untitled presentation') + ' · Slide ' + (slideIndex+1);
   chatSelect.replaceChildren(...chats.map(c => new Option(c.title,c.id)));
   chatSelect.value = activeChat || '';
   messages.replaceChildren();
@@ -470,8 +587,18 @@ function drawChat() {
     if (m.slides?.length) {
       const target = state.decks.find(d => d.id === m.deckId);
       if (target) {
-        const add = action('Add ' + m.slides.length + ' slides',() => {
-          applySlides(m.slides,target);
+        const add = action(m.operation === 'replace' ? 'Apply rewrite' : 'Add ' + m.slides.length + ' slides',() => {
+          if (m.operation === 'replace') {
+            const targetSlide = target.slides[m.targetIndex];
+            if (!targetSlide || JSON.stringify(targetSlide.elements) !== m.originalText) {
+              window.alert('This slide changed. Ask for a fresh rewrite.');
+              return;
+            }
+            const replacement = draftSlide(m.slides[0],targetSlide, m.targetIndex);
+            targetSlide.elements = [...replacement.elements,...targetSlide.elements.filter(e => e.image || e.video)];
+            state.active = state.decks.indexOf(target);
+            slideIndex = m.targetIndex; selected = -1; save(); openEditor();
+          } else applySlides(m.slides,target);
           m.slides = []; persistChats(); drawChat();
         },'primary');
         bubble.append(add);
@@ -488,7 +615,7 @@ function ensureDeckIds() {
 $('openAssistant').onclick = () => {
   ensureDeckIds();
   if (!currentChat()) createChat();
-  chatPanel.hidden = false; drawChat(); chatInput.focus();
+  chatPanel.hidden = false; document.body.classList.add('assistantOpen'); drawChat(); chatInput.focus();
 };
 chatForm.onsubmit = async event => {
   event.preventDefault();
@@ -498,20 +625,22 @@ chatForm.onsubmit = async event => {
   const c = currentChat();
   ensureDeckIds();
   const target = deck();
+  const targetIndex = slideIndex;
+  const originalText = JSON.stringify(target.slides[targetIndex]?.elements);
   if (!c.messages.length) c.title = content.slice(0,42);
   c.messages.push({role:'user',content});
   chatInput.value = ''; busy = true; sendButton.disabled = true;
   persistChats(); drawChat();
   try {
     const context = target.slides.map(s => ({
-      title:[...s.elements].filter(e => !e.image).sort((a,b) => b.size-a.size)[0]?.text || '',
-      body:s.elements.filter(e => !e.image).map(e => e.text).join('\n')
+      title:[...s.elements].filter(e => !e.image && !e.video).sort((a,b) => b.size-a.size)[0]?.text || '',
+      body:s.elements.filter(e => !e.image && !e.video).map(e => e.text).join('\n')
     }));
     const result = await api('/api/chat',{
       messages:c.messages.map(m => ({role:m.role,content:m.content})),
-      memory:memory.enabled ? memory.text : '',deck:context
+      memory:memory.enabled ? memory.text : '',deck:context,title:target.title,activeSlide:targetIndex+1
     });
-    c.messages.push({role:'assistant',content:result.reply,slides:result.slides,deckId:target.id});
+    c.messages.push({role:'assistant',content:result.reply,slides:result.slides,deckId:target.id,operation:result.operation,targetIndex,originalText});
     if (memory.enabled && result.memory && !memory.text.includes(result.memory)) {
       memory.text = (memory.text + '\n' + result.memory).trim().slice(-2000);
       memoryText.value = memory.text;
@@ -522,4 +651,117 @@ chatForm.onsubmit = async event => {
     busy = false; sendButton.disabled = false; persistChats(); drawChat();
   }
 };
+let clipDatabase;
+const clipUrls = new Map();
+function clipStore() {
+  if (!clipDatabase) clipDatabase = new Promise((resolve,reject) => {
+    const request = indexedDB.open('goldenocrafts-media',1);
+    request.onupgradeneeded = () => request.result.createObjectStore('clips');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  return clipDatabase;
+}
+async function loadClip(id) {
+  if (!clipUrls.has(id)) clipUrls.set(id,clipStore().then(db => new Promise((resolve,reject) => {
+    const request = db.transaction('clips').objectStore('clips').get(id);
+    request.onsuccess = () => request.result ? resolve(URL.createObjectURL(request.result)) : reject();
+    request.onerror = () => reject(request.error);
+  })));
+  return clipUrls.get(id);
+}
+async function saveClip(id,blob) {
+  const db = await clipStore();
+  await new Promise((resolve,reject) => {
+    const transaction = db.transaction('clips','readwrite');
+    transaction.objectStore('clips').put(blob,id);
+    transaction.oncomplete = resolve;
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+const videoTool = dialog('Generate a video');
+const videoForm = element('form');
+const videoPrompt = element('textarea');
+videoPrompt.placeholder = 'Describe the scene and the motion…';
+videoPrompt.setAttribute('aria-label','Video prompt');
+videoPrompt.rows = 4;
+videoPrompt.required = true;
+videoPrompt.maxLength = 2000;
+videoPrompt.style.width = '100%';
+const videoSubmit = element('button','Generate clip','primary');
+videoSubmit.type = 'submit';
+const videoStatus = element('p','','hint');
+videoStatus.setAttribute('role','status');
+const videoResult = element('div');
+videoForm.append(videoPrompt,element('p','Grok Video Lite · 5 seconds · 480p · Uses paid API credits.','hint'),videoSubmit);
+videoTool.append(videoForm,videoStatus,videoResult);
+document.querySelector('.toolbar').append(action('▸ Generate video',() => videoTool.showModal()));
+let previewUrl;
+videoForm.onsubmit = async event => {
+  event.preventDefault();
+  const prompt = videoPrompt.value.trim();
+  if (!prompt || videoSubmit.disabled) return;
+  const target = deck();
+  const targetSlide = slide();
+  videoSubmit.disabled = true;
+  videoResult.replaceChildren();
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  videoStatus.textContent = 'Starting video generation…';
+  try {
+    const {id} = await api('/api/videos',{prompt});
+    if (!id) throw new Error('Grok did not return a job ID.');
+    let clip;
+    for (let attempt=0;attempt<45;attempt++) {
+      await new Promise(resolve => setTimeout(resolve,4000));
+      const response = await fetch('/api/videos/' + encodeURIComponent(id));
+      if (!response.ok) throw new Error('Video status is unavailable.');
+      if (response.headers.get('Content-Type')?.startsWith('video/')) {
+        clip = await response.blob();
+        break;
+      }
+      const {status} = await response.json();
+      if (!['pending','queued','running','processing','in_progress'].includes(status)) {
+        throw new Error('Grok did not finish the clip.');
+      }
+      videoStatus.textContent = 'Generating your clip…';
+    }
+    if (!clip) throw new Error('The video took too long to finish.');
+    previewUrl = URL.createObjectURL(clip);
+    const preview = element('video');
+    preview.src = previewUrl; preview.controls = true; preview.playsInline = true;
+    preview.style.width = '100%';
+    const insert = action('Insert into slide',async () => {
+      if (!target.slides.includes(targetSlide)) {
+        videoStatus.textContent = 'The original slide was removed.'; return;
+      }
+      insert.disabled = true;
+      try {
+        await saveClip(id,clip);
+        state.active = state.decks.indexOf(target);
+        slideIndex = target.slides.indexOf(targetSlide);
+        targetSlide.elements.push({text:'',video:id,alt:prompt,x:20,y:20,width:60,height:60,size:20,color:targetSlide.fg});
+        selected = targetSlide.elements.length-1;
+        save(); render(); videoTool.close();
+      } catch {
+        videoStatus.textContent = 'Could not save the video in this browser.';
+        insert.disabled = false;
+      }
+    },'primary');
+    videoResult.append(preview,insert);
+    videoStatus.textContent = 'Clip ready.';
+  } catch (error) {
+    videoStatus.textContent = error.message;
+  } finally {
+    videoSubmit.disabled = false;
+  }
+};
+
+const baseRender = render;
+render = function() {
+  deck().lastSlide = slideIndex;
+  save();
+  baseRender();
+  if (!chatPanel.hidden) drawChat();
+};
+render();
 goHome();
