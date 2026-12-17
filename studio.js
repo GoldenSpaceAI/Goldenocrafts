@@ -243,6 +243,9 @@ const homeActions = element('div',undefined,'homeActions');
 const newPresentation = () => { $('newDeck').click(); openEditor(); };
 const openHomeAI = () => { openEditor(); $('openAssistant').click(); };
 homeActions.append(action('+ Create Design',newPresentation,'primary'),action('Goldeno AI',openHomeAI,'nightButton'));
+const plansLink = element('a','Plans','plansLink');
+plansLink.href = '/plans';
+homeLinks.append(plansLink);
 nav.append(brand,homeLinks,homeActions);
 const hero = element('div',undefined,'homeHero');
 const heroCopy = element('div');
@@ -1270,6 +1273,7 @@ body.home #studioHome{background:#f8fafc;color:#0f172a}
 #studioHome .homeLinks button{background:transparent;border-color:transparent;font-weight:650}
 #studioHome .homeLinks button:hover{background:#fff}
 .homeActions{display:flex;gap:8px}
+.plansLink{align-self:center;padding:7px 10px;text-decoration:none;color:inherit;font-weight:650;white-space:nowrap}
 #studioHome .primary,#present.primary{background:#d97706;border-color:#d97706;color:white;font-weight:700}
 #studioHome .nightButton,#openAssistant{background:#0f172a;color:#fcd34d;border-color:#334155}
 #studioHome .homeHero{display:block;margin:0;border-radius:0;text-align:center;min-height:0;padding:54px 18px 58px;

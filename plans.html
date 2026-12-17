@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monthly Plans · Goldeno Craft</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8fafc;color:#0f172a;font:16px/1.5 Inter,system-ui,sans-serif}a{color:inherit}a:focus-visible,button:focus-visible{outline:3px solid #e69a16;outline-offset:3px}header{background:white;border-bottom:1px solid #e2e8f0}nav{max-width:1280px;margin:auto;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font:700 21px Georgia,serif}.mark{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:#b45309;color:white}.back{border-radius:9px;background:#0f172a;color:#fde68a;text-decoration:none;padding:9px 12px;font-size:14px}.hero{text-align:center;padding:54px 20px;background:radial-gradient(#efae3b33 1px,transparent 1px) 0 0/28px 28px,linear-gradient(130deg,#020617,#0f172a 60%,#451a03);color:white}.hero h1{font:700 clamp(34px,6vw,60px)/1.08 Georgia,serif;margin:6px 0 14px}.hero p{color:#cbd5e1;margin:0 auto;max-width:570px}main{max-width:1280px;margin:auto;padding:32px 20px 56px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.card{border:1px solid #e2e8f0;border-radius:18px;padding:22px;background:#fff;display:flex;flex-direction:column;box-shadow:0 5px 18px #0f172a0a}.featured{background:#0f172a;border-color:#b45309;color:white}.featured .price{color:#fcd34d}h2{font-size:23px;margin:0 0 6px}.price{font-weight:800;font-size:36px;line-height:1.2;margin:0}.price small{font-weight:500;font-size:14px}.card ul{padding-left:20px;margin:22px 0 28px}.card button{margin-top:auto;border:1px solid #cbd5e1;border-radius:9px;padding:10px 12px;background:#f8fafc;color:#0f172a;cursor:pointer;font:700 14px system-ui;min-height:44px}.featured button{background:#fbbf24;border-color:#fbbf24}.card.selected{outline:2px solid #d97706}.notice{color:#475569;font-size:14px}.status{padding:12px 14px;border:1px solid #fcd34d;border-radius:9px;background:#fffbeb;margin-bottom:18px}@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.grid{grid-template-columns:1fr}.hero{padding:38px 16px}}
+</style>
+</head>
+<body>
+<header><nav aria-label="Studio navigation"><a class="brand" href="/"><span class="mark" aria-hidden="true">G</span>Goldeno Craft</a><a class="back" href="/">← Back to Studio</a></nav></header>
+<section class="hero"><h1>Choose Your Monthly Plan</h1><p>Compare monthly plans and their regular and media credit allowances.</p></section>
+<main>
+<p class="notice">Plan selections are saved in this browser. Checkout and credit activation are not available from this page.</p>
+<p class="status" id="status" role="status" hidden></p>
+<div class="grid">
+<article class="card"><h2>Free Plan</h2><p class="price">$0 <small>/ month</small></p><ul><li>200 regular credits</li><li>100 media credits</li></ul><button type="button" data-plan="free">Select Free</button></article>
+<article class="card"><h2>Pro</h2><p class="price">$5 <small>/ month</small></p><ul><li>400 regular credits</li><li>200 media credits</li></ul><button type="button" data-plan="pro">Select Pro</button></article>
+<article class="card"><h2>Pro Plus</h2><p class="price">$10 <small>/ month</small></p><ul><li>700 regular credits</li><li>500 media credits</li></ul><button type="button" data-plan="pro-plus">Select Pro Plus</button></article>
+<article class="card featured"><h2>Pro Max</h2><p class="price">$20 <small>/ month</small></p><ul><li>Unlimited regular credits</li><li>Unlimited media credits</li></ul><button type="button" data-plan="pro-max">Select Pro Max</button></article>
+</div>
+</main>
+<script>
+'use strict';
+const storageKey = 'goldenocrafts.planPreference';
+const buttons = [...document.querySelectorAll('[data-plan]')];
+const status = document.getElementById('status');
+function showSelection(plan, saved = true) {
+  for (const button of buttons) {
+    const active = button.dataset.plan === plan;
+    button.setAttribute('aria-pressed', String(active));
+    button.closest('article').classList.toggle('selected',active);
+    if (active) {
+      status.textContent = button.closest('article').querySelector('h2').textContent +
+        (saved ? ' selected as your plan preference.' : ' selected for this visit.');
+    }
+  }
+  status.hidden = !buttons.some(button => button.dataset.plan === plan);
+}
+for (const button of buttons) button.onclick = () => {
+  let saved = true;
+  try { localStorage.setItem(storageKey,button.dataset.plan); } catch { saved = false; }
+  showSelection(button.dataset.plan,saved);
+};
+let previous;
+try { previous = localStorage.getItem(storageKey); } catch {}
+showSelection(previous);
+</script>
+</body>
+</html>
