@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Goldenocrafts — Presentation Studio</title>
 <style>
 :root{font:14px Inter,system-ui,sans-serif;color:#242720;background:#f1f0eb;--line:#e2e1d9;--paper:#faf9f5;--ink:#292d23;--green:#323d2c;--gold:#e6bf65}
@@ -73,19 +73,19 @@ dialog::backdrop{background:#171a14}
 <button id="present" class="primary">▶ Present</button>
 </header>
 <main class="workspace">
-<aside class="film" aria-label="Slides">
+<aside class="film" id="film" aria-label="Slides">
 <div class="panelhead"><h2>Slides</h2><button id="addSlide" title="Add blank slide" aria-label="Add blank slide">＋</button></div>
 <div id="thumbs"></div>
 </aside>
 <section class="stage" aria-label="Presentation editor">
 <div class="aiTools" id="aiTools" aria-label="AI tools"><span>AI tools</span><button id="openAssistant" type="button">AI Assistant</button></div>
-<div class="toolbar">
+<div class="toolbar" id="editTools">
 <button id="openPhotos">Search stock photos</button><button id="addText">＋ Text</button><button id="duplicate">Duplicate slide</button><button id="up" aria-label="Move slide earlier">↑</button><button id="down" aria-label="Move slide later">↓</button><button id="deleteSlide">Delete slide</button>
 </div>
 <div class="canvasarea" id="canvas"></div>
 <div class="bottom"><span id="count"></span><a id="templateCredit" hidden target="_blank" rel="noopener noreferrer"></a><span>16:9 widescreen</span></div>
 </section>
-<aside class="inspector" aria-label="Design controls">
+<aside class="inspector" id="inspector" aria-label="Design controls">
 <div><h2>Slide design</h2>
 <label>Background <input id="background" type="color"></label>
 <div class="presets" id="presets" aria-label="Color themes"></div>
@@ -368,6 +368,10 @@ $('addText').onclick = () => {
   const y = [45,55,65,20,30,80].find(pos => !s.elements.some(e => Math.abs(e.y-pos)<5)) ?? 50;
   selected = s.elements.push(makeText('New text',8,y,40,s.fg,true)) - 1;
   commit();
+  if (document.body.classList.contains('mobileLayout')) {
+    $('mobileEditText').click();
+    return;
+  }
   const node = $('canvas').querySelector('.selected');
   node.contentEditable = 'plaintext-only';
   node.style.cursor = 'text';

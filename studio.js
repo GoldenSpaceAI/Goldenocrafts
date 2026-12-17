@@ -103,6 +103,63 @@ body.assistantOpen .chatPanel{width:min(380px,31vw)}
 @media(max-width:700px){.homeHero{grid-template-columns:1fr}.heroArt{max-height:240px}.chatPanel{top:12px}}
 `;
 document.head.append(studioStyle);
+const mobileQuery = window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-width: 1024px)');
+const mobileStyle = document.createElement('style');
+mobileStyle.textContent = `
+.mobileOnly{display:none}
+.mobileLayout .mobileOnly{display:flex}
+.mobileLayout button{min-height:44px}
+.mobileLayout input,.mobileLayout select,.mobileLayout textarea{font-size:16px}
+.mobileLayout #editorHeader{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;padding:8px 10px;position:static;padding-top:max(8px,env(safe-area-inset-top))}
+.mobileLayout #editorHeader .brand{display:none}
+.mobileLayout #homeButton{grid-area:1/1}
+.mobileLayout #title{grid-area:1/2;width:100%;min-width:0}
+.mobileLayout #present{grid-area:1/3}
+.mobileLayout #decks{grid-area:2/1/2/3;max-width:none;min-width:0;min-height:44px}
+.mobileLayout #newDeck{grid-area:2/3}
+.mobileLayout #status{grid-column:1/-1;margin:0;width:auto}
+.mobileLayout .workspace,.mobileLayout.assistantOpen .workspace{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;margin:0;min-height:0;padding-bottom:env(safe-area-inset-bottom)}
+.mobileLayout .stage{display:contents}
+.mobileLayout .canvasarea{grid-row:1;min-height:0;padding:18px 12px}
+.mobileLayout #canvas .slide{max-width:690px}
+.mobileLayout .bottom{grid-row:2;padding:5px 12px;min-height:44px}
+.mobileLayout .mobileTabs{grid-row:3;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:8px;background:#e7efe9;position:sticky;top:0;z-index:5}
+.mobileLayout .mobileTabs button{padding:5px;min-width:0}
+.mobileLayout .mobileTabs [aria-expanded=true]{color:white;background:#213f38;border-color:#213f38}
+.mobileLayout :is(.film,.toolbar,.aiTools,.inspector){grid-row:4;grid-column:1;min-width:0;border:0;padding:10px 12px;display:none;background:white}
+.mobileLayout .workspace[data-panel=slides] .film,.mobileLayout .workspace[data-panel=style] .inspector{display:block}
+.mobileLayout .workspace[data-panel=insert] .toolbar,.mobileLayout .workspace[data-panel=ai] .aiTools{display:flex}
+.mobileLayout #thumbs{display:flex;gap:8px;overflow:auto;scroll-snap-type:x proximity;overscroll-behavior-inline:contain}
+.mobileLayout .thumb{flex:0 0 106px;width:106px;margin:0;scroll-snap-align:start}
+.mobileLayout .panelhead{margin-bottom:8px}
+.mobileLayout .toolbar button,.mobileLayout .aiTools button{flex:1 1 auto}
+.mobileLayout .aiTools span{display:none}
+.mobileLayout .inspector .section{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.mobileLayout .inspector label{min-height:38px}
+.mobileLayout #cropControls input[type=range]{width:min(50%,260px)}
+.mobileLayout #canvas .element{touch-action:none}
+.mobileLayout #canvas .element[contenteditable=plaintext-only]{touch-action:auto}
+.mobileLayout .elementHandle,.mobileLayout .elementResize{width:28px;height:28px;line-height:26px}
+.mobileLayout .elementHandle{top:-27px}
+.mobileLayout #mobileEditText{width:100%;justify-content:center;align-items:center}
+.mobileLayout .chatPanel,.mobileLayout.assistantOpen .chatPanel{inset:0;width:100%;border:0;border-radius:0;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+.mobileLayout :is(.galleryDialog,.toolDialog){width:100%;max-height:94dvh;max-width:100%;margin:auto 0 0;border-radius:20px 20px 0 0;padding:16px 14px max(16px,env(safe-area-inset-bottom))}
+.mobileLayout .templateGrid,.mobileLayout .cardGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mobileLayout .homeHero{grid-template-columns:1fr;min-height:0}
+.mobileLayout .heroArt{max-height:175px}
+.mobileLayout .homeNav{gap:6px;flex-wrap:wrap;padding:8px 12px}
+.mobileLayout .homeLinks{gap:2px}
+.mobileLayout .homeLinks .primary{display:none}
+.mobileLayout .homeLinks button{padding-inline:6px}
+.mobileLayout #player{padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+`;
+document.head.append(mobileStyle);
+function syncDeviceLayout() {
+  document.body.classList.toggle('mobileLayout',mobileQuery.matches);
+}
+mobileQuery.addEventListener('change',syncDeviceLayout);
+syncDeviceLayout();
+
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -803,6 +860,63 @@ videoForm.onsubmit = async event => {
   } finally {
     videoSubmit.disabled = false;
   }
+};
+
+const editorWorkspace = document.querySelector('.workspace');
+const mobileTabs = element('nav',undefined,'mobileOnly mobileTabs');
+mobileTabs.setAttribute('aria-label','Mobile editor tools');
+const mobileButtons = [
+  ['slides','Slides','film'],
+  ['insert','Insert','editTools'],
+  ['style','Style','inspector'],
+  ['ai','AI tools','aiTools']
+].map(([id,label,controls]) => {
+  const button = action(label,() => showMobilePanel(id));
+  button.setAttribute('aria-controls',controls);
+  mobileTabs.append(button);
+  return {id,button};
+});
+function showMobilePanel(panel) {
+  editorWorkspace.dataset.panel = panel;
+  for (const entry of mobileButtons) {
+    entry.button.setAttribute('aria-expanded',String(entry.id === panel));
+  }
+  if (panel === 'slides' && mobileQuery.matches) {
+    $('thumbs').querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+}
+
+const mobileTextDialog = dialog('Edit slide text');
+const mobileTextInput = element('textarea');
+mobileTextInput.setAttribute('aria-label','Slide text');
+mobileTextInput.rows = 5;
+mobileTextInput.style.width = '100%';
+let mobileTextTarget;
+mobileTextDialog.append(mobileTextInput,action('Save text',() => {
+  if (slide().elements.includes(mobileTextTarget)) {
+    mobileTextTarget.text = mobileTextInput.value;
+    save();
+    render();
+  }
+  mobileTextDialog.close();
+},'primary'));
+const mobileEditText = action('Edit selected text',() => {
+  mobileTextTarget = item();
+  if (!mobileTextTarget || mobileTextTarget.image || mobileTextTarget.video) return;
+  mobileTextInput.value = mobileTextTarget.text;
+  mobileTextDialog.showModal();
+  mobileTextInput.focus();
+},'mobileOnly');
+mobileEditText.id = 'mobileEditText';
+document.querySelector('.bottom').append(mobileEditText);
+editorWorkspace.append(mobileTabs);
+showMobilePanel('slides');
+
+const inspectDesktop = renderInspector;
+renderInspector = function() {
+  inspectDesktop();
+  const selectedItem = item();
+  mobileEditText.hidden = !selectedItem || Boolean(selectedItem.image || selectedItem.video);
 };
 
 const baseRender = render;
