@@ -184,10 +184,24 @@ mobileStyle.textContent = `
 .mobileLayout #player{padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
 `;
 document.head.append(mobileStyle);
+function syncMobileViewport() {
+  const viewport = window.visualViewport;
+  const root = document.documentElement;
+  if (mobileQuery.matches && viewport) {
+    root.style.setProperty('--mobile-viewport-height',viewport.height + 'px');
+    root.style.setProperty('--mobile-viewport-top',viewport.offsetTop + 'px');
+  } else {
+    root.style.removeProperty('--mobile-viewport-height');
+    root.style.removeProperty('--mobile-viewport-top');
+  }
+}
 function syncDeviceLayout() {
   document.body.classList.toggle('mobileLayout',mobileQuery.matches);
+  syncMobileViewport();
 }
 mobileQuery.addEventListener('change',syncDeviceLayout);
+window.visualViewport?.addEventListener('resize',syncMobileViewport);
+window.visualViewport?.addEventListener('scroll',syncMobileViewport);
 syncDeviceLayout();
 
 
