@@ -233,33 +233,49 @@ const home = element('section',undefined);
 home.id = 'studioHome';
 const nav = element('nav',undefined,'homeNav');
 const brand = element('div',undefined,'brand');
-brand.append(element('span','✦','mark'),document.createTextNode('Goldenocrafts'));
+brand.append(element('span','G','mark'),document.createTextNode('Goldeno Craft'));
 const homeLinks = element('div',undefined,'homeLinks');
-homeLinks.append(action('Templates',() => featured.scrollIntoView({behavior:'smooth'})),
-  action('Projects',() => recent.scrollIntoView({behavior:'smooth'})),action('Open editor',openEditor,'primary'));
-nav.append(brand,homeLinks);
+homeLinks.append(action('Home',() => window.scrollTo(0,0)),
+  action('Presentations',() => featured.scrollIntoView({behavior:'smooth'})),
+  action('Templates',() => openGallery(true,'web')),
+  action('Projects',() => recent.scrollIntoView({behavior:'smooth'})),action('Editor',openEditor));
+const homeActions = element('div',undefined,'homeActions');
+const newPresentation = () => { $('newDeck').click(); openEditor(); };
+const openHomeAI = () => { openEditor(); $('openAssistant').click(); };
+homeActions.append(action('+ Create Design',newPresentation,'primary'),action('Goldeno AI',openHomeAI,'nightButton'));
+nav.append(brand,homeLinks,homeActions);
 const hero = element('div',undefined,'homeHero');
 const heroCopy = element('div');
-heroCopy.append(element('div','PRESENTATION STUDIO','eyebrow'),element('h1','Ideas, beautifully presented.'),
-  element('p','Create polished presentations with flexible layouts, creative tools and an AI design assistant.'));
+heroCopy.append(element('h1','What will you craft today?'),
+  element('p','Create polished presentations, browse design templates, or build a deck with Goldeno AI.'));
+const heroSearch = element('form',undefined,'heroSearch');
+const heroQuery = element('input');
+heroQuery.type = 'search';
+heroQuery.placeholder = 'Search presentation templates…';
+heroQuery.setAttribute('aria-label','Search presentation templates');
+const heroSubmit = element('button','Explore','primary');
+heroSubmit.type = 'submit';
+heroSearch.append(heroQuery,heroSubmit);
+heroSearch.onsubmit = event => { event.preventDefault(); openGallery(true,'web',heroQuery.value); };
 const heroButtons = element('div',undefined,'heroButtons');
-heroButtons.append(action('Create presentation',() => { $('newDeck').click(); openEditor(); }),
-  action('Explore templates',() => openGallery(true)));
-heroCopy.append(heroButtons);
-const heroArt = element('div',undefined,'heroArt');
-heroArt.setAttribute('aria-hidden','true');
-heroArt.append(element('div','','heroCard'),element('div','A new perspective','heroCard'));
-hero.append(heroCopy,heroArt);
+heroButtons.append(action('+ New Presentation',newPresentation),
+  action('✦ Goldeno AI',openHomeAI),action('Resume Active Canvas',openEditor));
+heroCopy.append(heroSearch,heroButtons);
+hero.append(heroCopy);
 const recent = element('div',undefined,'homeContent');
 const featured = element('section',undefined,'homeContent featured');
 home.append(nav,hero,featured,recent);
 document.body.prepend(home);
 function renderHome() {
   const heading = element('div',undefined,'sectionHeader');
-  heading.append(element('h2','Templates'),action('Browse all templates',() => openGallery(true)));
+  heading.append(element('h2','Featured Presentation Designs'),action('View all presentations →',() => openGallery(true,'web')));
   const featuredGrid = element('div',undefined,'cardGrid');
   for (const template of featuredTemplates) featuredGrid.append(templateCard(template,true));
-  featured.replaceChildren(heading,featuredGrid);
+  const popularHeading = element('div',undefined,'sectionHeader');
+popularHeading.append(element('h2','Popular Templates'),action('Browse 100 web templates →',() => openGallery(true,'web')));
+const popularGrid = element('div',undefined,'cardGrid');
+for (const template of webTemplateCatalog.slice(0,4)) popularGrid.append(webTemplateCard(template,true));
+featured.replaceChildren(heading,featuredGrid,popularHeading,popularGrid);
   recent.replaceChildren(element('h2','Your projects'));
   const grid = element('div',undefined,'cardGrid');
   state.decks.forEach((d,i) => {
@@ -343,12 +359,13 @@ function templateSlide(t, heading = 'Your presentation', body = 'Add your key me
 const gallery = dialog('Template gallery','galleryDialog');
 const filters = element('div',undefined,'toolRow');
 const search = element('input');
-search.placeholder = 'Search palettes or layouts';
+search.placeholder = 'Search templates';
+search.setAttribute('aria-label','Search templates');
 const paletteFilter = element('select');
 paletteFilter.append(new Option('All palettes',''),...palettes.map((p,i) => new Option(p[0],i)));
 const collection = element('select');
 collection.setAttribute('aria-label','Template collection');
-collection.append(new Option('Curated web templates','curated'),new Option('Studio variations','all'));
+collection.append(new Option('100 web templates','web'),new Option('Editable featured designs','curated'),new Option('Studio variations','all'));
 filters.append(collection,search,paletteFilter);
 const templateGrid = element('div',undefined,'templateGrid');
 const pager = element('div',undefined);
@@ -377,7 +394,7 @@ function templateCard(t,fromHome) {
           Object.assign(e, {x:style.x,y:Math.min(90,style.y+offset),width:style.width,
             size:style.size,color:design.fg,bold:style.bold,serif:style.serif});
         });
-        Object.assign(old,{bg:design.bg,fg:design.fg,rings:design.rings,design:design.design,source:design.source});
+        Object.assign(old,{bg:design.bg,fg:design.fg,rings:design.rings,design:design.design,source:design.source,webSource:undefined});
       }
       selected = -1; save(); gallery.close(); openEditor();
   },'templateCard');
@@ -388,15 +405,37 @@ function templateCard(t,fromHome) {
   tile.append(card,sourceLink(t));
   return tile;
 }
+function webTemplateCard(t, fromHome) {
+  const tile = element('div',undefined,'templateTile');
+  const card = element('a',undefined,'templateCard webCard');
+  card.href = 'https://www.slidescarnival.com/template/' + t.source;
+  card.target = '_blank'; card.rel = 'noopener noreferrer';
+  const preview = element('img');
+  preview.loading = 'lazy'; preview.src = t.preview; preview.alt = '';
+  card.append(preview,element('span',t.name,'cardLabel'));
+  tile.append(card,sourceLink(t),action(fromHome ? 'Create editable starter' : 'Apply starter styling',() => {
+    const id = Number(t.source.split('/')[1]);
+    const family = featuredTemplates[id % featuredTemplates.length];
+    const adapted = {...family,id:family.id,source:t.source,name:t.name,title:t.name,
+      topics:[['Key points','Add the main points you want to present.'],['Next steps','Summarize the takeaway or next action.']]};
+    templateCard(adapted,fromHome).querySelector('button').click();
+    for (const current of fromHome ? deck().slides : [slide()]) current.webSource = t.source;
+    save(); render();
+  }));
+  return tile;
+}
 function drawGallery() {
   const q = search.value.toLowerCase();
-  const filtered = (collection.value === 'curated' ? featuredTemplates : templates).filter(t => (!q || t.name.toLowerCase().includes(q)) &&
-    (paletteFilter.value === '' || t.palette === Number(paletteFilter.value)));
+  const web = collection.value === 'web';
+  paletteFilter.hidden = web;
+  const candidates = web ? webTemplateCatalog : collection.value === 'curated' ? featuredTemplates : templates;
+  const filtered = candidates.filter(t => (!q || t.name.toLowerCase().includes(q)) &&
+    (web || paletteFilter.value === '' || t.palette === Number(paletteFilter.value)));
   const pages = Math.max(1,Math.ceil(filtered.length/24));
   galleryPage = Math.min(galleryPage,pages-1);
   templateGrid.replaceChildren();
   for (const t of filtered.slice(galleryPage*24,galleryPage*24+24)) {
-    templateGrid.append(templateCard(t,galleryHome));
+    templateGrid.append(web ? webTemplateCard(t,galleryHome) : templateCard(t,galleryHome));
   }
   const back = action('Previous',() => { galleryPage--; drawGallery(); });
   const next = action('Next',() => { galleryPage++; drawGallery(); });
@@ -404,8 +443,8 @@ function drawGallery() {
   next.disabled = galleryPage >= pages-1;
   pager.replaceChildren(back,element('span','Page ' + (galleryPage+1) + ' of ' + pages + ' · ' + filtered.length + ' templates'),next);
 }
-function openGallery(fromHome) {
-  galleryHome = fromHome; galleryPage = 0; collection.value = 'curated'; search.value = ''; paletteFilter.value = '';
+function openGallery(fromHome, initialCollection = 'curated', query = '') {
+  galleryHome = fromHome; galleryPage = 0; collection.value = initialCollection; search.value = query; paletteFilter.value = '';
   drawGallery(); gallery.showModal();
 }
 collection.onchange = search.oninput = paletteFilter.onchange = () => { galleryPage = 0; drawGallery(); };
@@ -524,7 +563,14 @@ makeSlide = function(s, editable) {
       };
     };
     if (isText) {
+      const showText = (value) => {
+        for (const child of [...node.childNodes]) {
+          if (child.nodeType !== 1 || !child.matches('.elementHandle,.elementResize')) child.remove();
+        }
+        node.prepend(document.createTextNode(value));
+      };
       const edit = () => {
+        if (e.list && !node.isContentEditable) showText(e.text);
         node.contentEditable = 'plaintext-only';
         node.style.cursor = 'text';
         node.focus();
@@ -535,6 +581,7 @@ makeSlide = function(s, editable) {
         if (event.key === 'Escape' && node.isContentEditable) node.blur();
       };
       node.onblur = () => {
+        if (e.list && node.isContentEditable) showText(displaySlideText(e));
         node.contentEditable = 'false';
         node.style.cursor = 'grab';
       };
@@ -781,6 +828,7 @@ function drawChat() {
       chatInput.focus();
       chatInput.setSelectionRange(chatInput.value.length,chatInput.value.length);
     }));
+    if (m.editStatus) bubble.append(element('p',m.editStatus,'editStatus'));
     if (m.slides?.length) {
       const previews = element('div',undefined,'proposalList');
       for (const proposal of m.slides) {
@@ -794,7 +842,7 @@ function drawChat() {
         const add = action(m.operation === 'replace' ? 'Apply rewrite' : 'Add ' + m.slides.length + ' slides',() => {
           if (m.operation === 'replace') {
             const targetSlide = target.slides[m.targetIndex];
-            if (!targetSlide || JSON.stringify(targetSlide.elements) !== m.originalText) {
+            if (!targetSlide || slideTextSignature(targetSlide) !== m.originalText && JSON.stringify(targetSlide.elements) !== m.originalText) {
               window.alert('This slide changed. Ask for a fresh rewrite.');
               return;
             }
@@ -823,6 +871,74 @@ $('openAssistant').onclick = () => {
   chatPanel.hidden = false; document.body.classList.add('assistantOpen'); drawChat();
   if (!mobileQuery.matches) chatInput.focus();
 };
+const slideTextSignature = slide => JSON.stringify(slide.elements.map(({image,video,...rest}) => ({...rest,media:Boolean(image || video)})));
+const isTextObject = object => object && !object.image && !object.video;
+const validColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+function updateTextObject(object, changes, allowStyle = true) {
+  if (typeof changes.text === 'string') object.text = changes.text.slice(0,1800);
+  if (!allowStyle) return;
+  for (const key of ['color','highlight']) if (validColor(changes[key])) object[key] = changes[key];
+  for (const key of ['bold','italic','underline','strike']) {
+    if (typeof changes[key] === 'boolean') object[key] = changes[key];
+  }
+  for (const [key,min,max] of [['size',12,150],['x',0,94],['y',0,95],['width',5,99]]) {
+    if (Number.isFinite(changes[key])) object[key] = clamp(changes[key],min,max);
+  }
+  if (Object.hasOwn(textFonts,changes.font)) object.font = changes.font;
+  if (['left','center','right','justify'].includes(changes.align)) object.align = changes.align;
+}
+let lastAIEdit;
+function applyAIChanges(target, previous, edits) {
+  if (!state.decks.includes(target)) return 'The original presentation was removed.';
+  const updated = new Map();
+  for (const edit of edits) {
+    if (!edit || !Number.isInteger(edit.slide)) continue;
+    const index = edit.slide-1;
+    const snapshot = previous.get(index);
+    if (!snapshot) continue;
+    const current = target.slides[index];
+    if (current !== snapshot.slide || JSON.stringify(current) !== snapshot.json) {
+      return 'The presentation changed while I was working. Ask again to apply edits to the latest version.';
+    }
+    const copy = updated.get(index) || structuredClone(current);
+    if (edit.type === 'slide') {
+      if (validColor(edit.background)) copy.bg = edit.background;
+      if (validColor(edit.foreground)) {
+        copy.fg = edit.foreground;
+        for (const object of copy.elements.filter(isTextObject)) object.color = edit.foreground;
+      }
+      if (typeof edit.rings === 'boolean') copy.rings = edit.rings;
+    } else if (edit.type === 'text') {
+      const object = copy.elements[edit.element-1];
+      if (!Number.isInteger(edit.element) || !isTextObject(object) || !isTextObject(current.elements[edit.element-1])) continue;
+      updateTextObject(object,edit);
+    } else if (edit.type === 'addText' && typeof edit.text === 'string' && edit.text.trim()) {
+      const object = makeText('',8,68,25,copy.fg);
+      updateTextObject(object,edit);
+      copy.elements.push(object);
+    } else continue;
+    if (JSON.stringify(copy) !== snapshot.json) updated.set(index,copy);
+  }
+  if (!updated.size) return 'No slide changes could be applied.';
+  lastAIEdit = {target,originals:new Map(),updated};
+  for (const [index,copy] of updated) {
+    lastAIEdit.originals.set(index,target.slides[index]);
+    target.slides[index] = copy;
+  }
+  if (deck() === target) { selected = -1; render(); }
+  else save();
+  return 'Updated ' + updated.size + (updated.size === 1 ? ' slide.' : ' slides.');
+}
+function undoAIChanges() {
+  if (!lastAIEdit || lastAIEdit.target !== deck()) return;
+  const {target,originals,updated,after} = lastAIEdit;
+  if ([...updated].some(([index,slide]) => target.slides[index] !== slide || JSON.stringify(slide) !== after.get(index))) {
+    window.alert('This slide was edited again. The AI change cannot be undone without replacing your newer work.');
+    return;
+  }
+  for (const [index,slide] of originals) target.slides[index] = slide;
+  lastAIEdit = null; selected = -1; render();
+}
 chatForm.onsubmit = async event => {
   event.preventDefault();
   const content = chatInput.value.trim();
@@ -834,7 +950,23 @@ chatForm.onsubmit = async event => {
   chatEdit = null;
   const target = deck();
   const targetIndex = slideIndex;
-  const originalText = JSON.stringify(target.slides[targetIndex]?.elements);
+  const originalText = slideTextSignature(target.slides[targetIndex]);
+  const requestedSlides = [...content.matchAll(/slides?\s+(\d+)(?:\s*(?:to|[-–])\s*(\d+))?/gi)]
+    .flatMap(match => Array.from({length:Math.min(10,Math.max(1,Number(match[2] || match[1])-Number(match[1])+1))},
+      (_,offset) => Number(match[1])+offset-1));
+  const editIndices = [...new Set([targetIndex,...requestedSlides])].filter(index => target.slides[index]).slice(0,10);
+  const previous = new Map(editIndices.map(index => {
+    const current = target.slides[index];
+    return [index,{slide:current,json:JSON.stringify(current)}];
+  }));
+  const selectedElement = selected+1;
+  const slideDetails = editIndices.map(index => {
+    const current = target.slides[index];
+    return {slide:index+1,background:current.bg,foreground:current.fg,
+      objects:current.elements.slice(0,35).map((e,i) => ({element:i+1,
+        type:e.video ? 'video' : e.image ? 'image' : 'text',text:isTextObject(e) ? e.text.slice(0,170) : undefined,
+        x:e.x,y:e.y,width:e.width || 83,color:e.color,size:e.size,bold:e.bold,font:e.font,align:e.align}))};
+  });
   if (!c.messages.length) c.title = content.slice(0,42);
   c.messages.push({role:'user',content});
   chatInput.value = ''; busyChat = c.id; sendButton.disabled = true;
@@ -845,11 +977,19 @@ chatForm.onsubmit = async event => {
       body:s.elements.filter(e => !e.image && !e.video).map(e => e.text).join('\n').slice(0,600)
     }));
     const result = await api('/api/chat',{
-      messages:c.messages.filter(m => !m.failed && m.content?.trim()).slice(-10).map(m => ({role:m.role,content:m.content.slice(0,2500)})),
-      memory:memory.enabled ? memory.text : '',deck:context,title:target.title,activeSlide:targetIndex+1
+      messages:c.messages.filter(m => !m.failed && m.content?.trim()).slice(-6).map(m => ({role:m.role,content:m.content.slice(0,2000)})),
+      memory:memory.enabled ? memory.text : '',deck:context.slice(0,12),title:target.title,activeSlide:targetIndex+1,selectedElement,
+      slideDetails:slideDetails.filter((_,index) => index === 0 || JSON.stringify(slideDetails.slice(0,index+1)).length < 18000)
     });
     if (!result.reply?.trim()) throw new Error('The assistant returned an empty reply.');
-    c.messages.push({role:'assistant',content:result.reply,slides:result.slides,deckId:target.id,operation:result.operation,targetIndex,originalText});
+    let editStatus;
+    if (Array.isArray(result.edits) && result.edits.length) {
+      editStatus = applyAIChanges(target,previous,result.edits);
+      if (lastAIEdit?.target === target && !lastAIEdit.after) {
+        lastAIEdit.after = new Map([...lastAIEdit.updated].map(([i,s]) => [i,JSON.stringify(s)]));
+      }
+    }
+    c.messages.push({role:'assistant',content:result.reply,editStatus,slides:result.slides,deckId:target.id,operation:result.operation,targetIndex,originalText});
     if (memory.enabled && result.memory && !memory.text.includes(result.memory)) {
       memory.text = (memory.text + '\n' + result.memory).trim().slice(-2000);
       memoryText.value = memory.text;
@@ -1022,12 +1162,184 @@ renderInspector = function() {
   mobileEditText.hidden = !selectedItem || Boolean(selectedItem.image || selectedItem.video);
 };
 
+const craftAppearance = element('style');
+craftAppearance.textContent = `
+:root{--line:#e2e8f0;--paper:#fff;--green:#b45309;--gold:#f59e0b;color:#0f172a;background:#f8fafc}
+body.home #studioHome{background:#f8fafc;color:#0f172a}
+#studioHome .homeNav{border-bottom-color:#e2e8f0;justify-content:space-between}
+#studioHome .homeNav .brand{font:700 22px Georgia,serif;color:#0f172a}
+#studioHome .mark{background:#f59e0b;color:white}
+#studioHome .homeLinks{background:#f1f5f9;border:1px solid #e2e8f0;border-radius:12px;padding:4px;gap:2px}
+#studioHome .homeLinks button{background:transparent;border-color:transparent;font-weight:650}
+#studioHome .homeLinks button:hover{background:#fff}
+.homeActions{display:flex;gap:8px}
+#studioHome .primary,#present.primary{background:#d97706;border-color:#d97706;color:white;font-weight:700}
+#studioHome .nightButton,#openAssistant{background:#0f172a;color:#fcd34d;border-color:#334155}
+#studioHome .homeHero{display:block;margin:0;border-radius:0;text-align:center;min-height:0;padding:54px 18px 58px;
+  background:radial-gradient(#fbbf2433 1px,transparent 1px) 0 0/28px 28px,linear-gradient(130deg,#020617,#0f172a 55%,#451a03)}
+#studioHome .homeHero h1{max-width:none;margin:0 0 15px;color:#fff;letter-spacing:-.04em;font-size:clamp(36px,5vw,64px)}
+#studioHome .homeHero p{max-width:650px;margin:0 auto;color:#cbd5e1}
+#studioHome .heroButtons{justify-content:center;margin-top:20px}
+#studioHome .heroButtons button{background:#ffffff13;border-color:#ffffff33;color:white}
+#studioHome .heroButtons button:first-child{background:#f59e0b;color:#020617;border-color:#f59e0b}
+.heroSearch{display:flex;max-width:620px;margin:24px auto 0;padding:5px;background:white;border-radius:14px;gap:6px}
+.heroSearch input{flex:1;min-width:0;border:0;padding:8px 10px;color:#0f172a;background:white;border-radius:9px;font:inherit}
+#studioHome .homeContent{max-width:1440px;margin:auto}
+#studioHome .homeContent h2{font:750 clamp(18px,2.3vw,25px) Inter,system-ui,sans-serif;letter-spacing:-.025em}
+#studioHome .sectionHeader:not(:first-child){margin-top:42px}
+#studioHome .sectionHeader button{color:#92400e}
+.webCard{display:block;color:inherit;text-decoration:none}
+.webCard img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;background:#e2e8f0}
+.templateTile>button:last-child{font-size:12px}
+.editStatus{background:#fffbeb;color:#78350f;border-radius:6px;padding:5px 8px;font-size:12px}
+#editorHeader{background:#fff;color:#0f172a}
+body:not(.mobileLayout) .workspace{grid-template-columns:176px minmax(0,1fr) 242px;min-height:calc(100dvh - 70px);gap:12px;padding:12px;background:#f8fafc;align-items:start}
+body:not(.mobileLayout) .workspace .film,body:not(.mobileLayout) .workspace .inspector{border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 1px 3px #0f172a10;max-height:calc(100dvh - 105px);overflow:auto}
+body:not(.mobileLayout) .workspace .inspector{grid-column:3;display:block}
+body:not(.mobileLayout) .stage{border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;min-height:570px}
+body:not(.mobileLayout) .canvasarea{min-height:420px;background-color:#f1f5f9;background-image:radial-gradient(#adbcd066 1px,transparent 1px)}
+.craftRibbon{flex:none;background:white;border-bottom:1px solid #e2e8f0}
+.ribbonTabs{display:flex;overflow:auto;gap:5px;padding:6px 8px 0}
+.ribbonTabs button{background:none;border-color:transparent;border-radius:7px 7px 0 0;white-space:nowrap;font-weight:650}
+.ribbonTabs [aria-pressed=true]{background:#fffbeb;color:#92400e;box-shadow:inset 0 -2px #f59e0b}
+.ribbonControls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:9px 10px;min-height:60px}
+.ribbonControls button,.formatGroup button{padding:5px 8px}
+body:not(.mobileLayout) .stage[data-ribbon]:not([data-ribbon=insert])>.toolbar,
+body:not(.mobileLayout) .stage[data-ribbon]:not([data-ribbon=ai])>.aiTools{display:none}
+body:not(.mobileLayout) .stage .aiTools{background:#fffbeb;border-color:#fde68a}
+body:not(.mobileLayout) .stage .aiTools span{color:#78350f}
+.formatGroup{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.formatGroup input,.formatGroup select{border:1px solid #cbd5e1;border-radius:7px;background:white;color:#0f172a;padding:5px;min-width:0}
+.formatGroup input[type=number]{width:64px}
+.formatGroup input[type=color]{width:37px;height:32px;padding:3px}
+.formatGroup button[aria-pressed=true]{background:#fef3c7;border-color:#f59e0b;color:#78350f}
+.formatGroup label{margin:0;font-size:11px;gap:4px}
+.mobileFormat{display:none}
+.mobileLayout .mobileFormat{display:flex;margin-top:10px}
+.mobileLayout .craftRibbon{display:none}
+.mobileLayout .mobileFormat button,.mobileLayout .mobileFormat select{min-height:44px}
+.thumbsPreview{pointer-events:none;box-shadow:none;border-radius:6px}
+.chatPanel .dialogHead{background:#0f172a;color:#fcd34d;border-radius:10px;padding:9px 11px}
+.message.user{background:#fffbeb;border-color:#fcdca2}
+@media(max-width:900px){#studioHome .homeNav{flex-wrap:wrap}#studioHome .homeLinks{order:3;width:100%;overflow:auto}#studioHome .homeActions button{font-size:12px}body:not(.mobileLayout) .workspace{grid-template-columns:112px minmax(0,1fr) 184px}}
+`;
+document.head.append(craftAppearance);
+
+function makeFormattingGroup(className) {
+  const group = element('div',undefined,'formatGroup ' + className);
+  function control(name, build, read, write) {
+    const input = build();
+    input.setAttribute('aria-label',name);
+    input.title = name;
+    const refresh = () => {
+      const current = item();
+      const enabled = isTextObject(current);
+      input.disabled = !enabled;
+      if (input.tagName === 'BUTTON' && read) input.setAttribute('aria-pressed',String(enabled && read(current)));
+      if (input.tagName !== 'BUTTON') input.value = enabled ? read(current) : '';
+    };
+    const update = () => {
+      if (!isTextObject(item())) return;
+      write(item(),input);
+      save(); render();
+    };
+    if (input.tagName === 'BUTTON') input.onclick = update;
+    else input.onchange = update;
+    group.append(input);
+    return refresh;
+  }
+  const sync = [];
+  function choice(name,key,options,fallback) {
+    sync.push(control(name,() => {
+      const menu = element('select');
+      menu.append(...options.map(([label,value]) => new Option(label,value)));
+      return menu;
+    },e => e[key] ?? (typeof fallback === 'function' ? fallback(e) : fallback),(e,input) => { e[key] = input.value; }));
+  }
+  function number(name,key,min,max,step,fallback) {
+    sync.push(control(name,() => {
+      const input = element('input'); input.type = 'number';
+      input.min = min; input.max = max; input.step = step; return input;
+    },e => e[key] ?? fallback,(e,input) => {
+      if (Number.isFinite(input.valueAsNumber)) e[key] = Math.max(min,Math.min(max,input.valueAsNumber));
+    }));
+  }
+  function color(name,key,fallback) {
+    sync.push(control(name,() => {const input = element('input'); input.type = 'color'; return input;},
+      e => e[key] || fallback,(e,input) => { e[key] = input.value; }));
+  }
+  function toggle(label,name,key) {
+    sync.push(control(name,() => element('button',label),e => e[key],e => { e[key] = !e[key]; }));
+  }
+  choice('Font family','font',[['Inter','sans'],['Georgia','serif'],['Monospace','mono'],['Trebuchet','humanist'],['Times New Roman','classic']],e => e.serif ? 'serif' : 'sans');
+  number('Font size','size',12,150,1,40);
+  toggle('B','Bold','bold');
+  toggle('I','Italic','italic');
+  toggle('U','Underline','underline');
+  toggle('S̶','Strikethrough','strike');
+  color('Text color','color','#0f172a');
+  color('Text highlight','highlight','#fef08a');
+  choice('Align text','align',[['Left','left'],['Center','center'],['Right','right'],['Justify','justify']],'left');
+  choice('Lists','list',[['No list',''],['Bullets','bullet'],['Numbering','ordered']],'');
+  choice('Change case','textCase',[['Original case',''],['UPPERCASE','uppercase'],['lowercase','lowercase'],['Title Case','capitalize']],'');
+  choice('Text direction','direction',[['Auto direction',''],['Left to right','ltr'],['Right to left','rtl']],'');
+  choice('Script','script',[['Normal text',''],['Superscript','super'],['Subscript','sub']],'');
+  number('Line spacing','leading',0.8,3,0.1,1.08);
+  number('Letter spacing','spacing',-0.1,0.5,0.02,0);
+  sync.push(control('Clear formatting',() => element('button','Clear format'),null,e => {
+    for (const key of ['font','bold','serif','italic','underline','strike','highlight','align','list','textCase','direction','script','leading','spacing']) delete e[key];
+    e.color = slide().fg;
+  }));
+  return {group,sync:() => sync.forEach(update => update())};
+}
+const desktopFormatting = makeFormattingGroup('desktopFormat');
+const mobileFormatting = makeFormattingGroup('mobileFormat');
+$('textControls').prepend(mobileFormatting.group);
+const formattingInspector = renderInspector;
+renderInspector = function() {
+  formattingInspector();
+  desktopFormatting.sync(); mobileFormatting.sync();
+};
+const stage = document.querySelector('.stage');
+const ribbon = element('section',undefined,'craftRibbon');
+ribbon.setAttribute('aria-label','Editing ribbon');
+const ribbonTabs = element('nav',undefined,'ribbonTabs');
+const ribbonControls = element('div',undefined,'ribbonControls');
+const slidesPanel = [action('New slide',() => $('addSlide').click()),
+  action('Duplicate slide',() => $('duplicate').click()), action('Move up',() => $('up').click()),
+  action('Move down',() => $('down').click()),action('Delete slide',() => $('deleteSlide').click())];
+const undoEditButton = action('Undo AI edit',undoAIChanges);
+const panes = [
+  ['Home','home',[desktopFormatting.group]],
+  ['Insert','insert',[]],
+  ['Design','design',[action('Choose template',() => openGallery(false)),
+    action('Slide background',() => $('background').click())]],
+  ['Layout','layout',slidesPanel],
+  ['Goldeno AI','ai',[undoEditButton]],
+  ['View','view',[action('Present slideshow',() => $('present').click())]]
+];
+for (const [label,id,controls] of panes) {
+  ribbonTabs.append(action(label,() => {
+    stage.dataset.ribbon = id;
+    for (const button of ribbonTabs.children) button.setAttribute('aria-pressed',String(button.textContent === label));
+    ribbonControls.replaceChildren(...controls);
+    ribbonControls.hidden = !controls.length;
+    undoEditButton.disabled = lastAIEdit?.target !== deck();
+  }));
+}
+ribbon.append(ribbonTabs,ribbonControls); stage.prepend(ribbon);
+ribbonTabs.firstChild.click();
+const aiToolUndo = action('Undo AI edit',undoAIChanges);
+aiToolUndo.classList.add('mobileOnly'); $('aiTools').append(aiToolUndo);
+
 const baseRender = render;
 render = function() {
   deck().lastSlide = slideIndex;
   save();
   baseRender();
-  const source = featuredTemplates.find(template => template.id === slide().source);
+  undoEditButton.disabled = aiToolUndo.disabled = lastAIEdit?.target !== deck();
+  const source = webTemplateCatalog.find(template => template.source === slide().webSource) ||
+    featuredTemplates.find(template => template.id === slide().source);
   const credit = $('templateCredit');
   credit.hidden = !source;
   if (source) {

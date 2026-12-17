@@ -169,11 +169,9 @@ function renderSlides() {
     button.className = 'thumb';
     button.setAttribute('aria-current', String(index === slideIndex));
     button.setAttribute('aria-label', 'Slide ' + (index + 1) + ', ' + labelOf(s));
-    const mini = document.createElement('span');
-    mini.className = 'mini';
-    mini.style.background = s.bg;
-    mini.style.color = s.fg;
-    mini.textContent = labelOf(s);
+    const mini = makeSlide({...s,elements:s.elements.filter(e => !e.video)},false);
+    mini.classList.add('thumbsPreview');
+    mini.setAttribute('aria-hidden','true');
     const number = document.createElement('span');
     number.className = 'number';
     number.textContent = index + 1;
@@ -183,6 +181,7 @@ function renderSlides() {
   });
   $('thumbs').replaceChildren(...thumbs);
 }
+const textFonts = {sans:'Inter,system-ui,sans-serif',serif:'Georgia,serif',mono:'ui-monospace,monospace',humanist:'Trebuchet MS,sans-serif',classic:'Times New Roman,serif'};
 function applyStyle(node, e) {
   node.style.left = e.x + '%';
   node.style.top = e.y + '%';
@@ -196,11 +195,27 @@ function applyStyle(node, e) {
   node.style.fontSize = e.size / 10 + 'cqw';
   node.style.color = e.color;
   node.style.fontWeight = e.bold ? '700' : '400';
-  node.style.fontFamily = e.serif ? 'Georgia,serif' : 'inherit';
+  node.style.fontFamily = textFonts[e.font] || (e.serif ? textFonts.serif : 'inherit');
+  if (e.image || e.video) return;
+  node.style.fontStyle = e.italic ? 'italic' : '';
+  node.style.textDecoration = [e.underline && 'underline',e.strike && 'line-through'].filter(Boolean).join(' ');
+  node.style.textAlign = e.align || '';
+  node.style.lineHeight = e.leading || '';
+  node.style.letterSpacing = e.spacing ? e.spacing + 'em' : '';
+  node.style.backgroundColor = e.highlight || '';
+  node.style.textTransform = e.textCase || '';
+  node.style.direction = e.direction || '';
+  node.style.translate = e.script === 'super' ? '0 -0.8cqw' : e.script === 'sub' ? '0 1cqw' : '';
+  if (e.script) node.style.fontSize = e.size * .7 / 10 + 'cqw';
 }
 function imageCrop(e) {
   return 'inset(' + ['cropTop','cropRight','cropBottom','cropLeft']
     .map(edge => (e[edge] || 0) + '%').join(' ') + ')';
+}
+function displaySlideText(e) {
+  if (!e.list) return e.text;
+  return e.text.split('\n').map((line,i) =>
+    line ? (e.list === 'bullet' ? '•  ' : (i+1) + '.  ') + line : line).join('\n');
 }
 function makeSlide(s, editable) {
   const paper = document.createElement('div');
@@ -242,7 +257,7 @@ function makeSlide(s, editable) {
       frame.style.clipPath = imageCrop(e);
       frame.append(image);
       node.append(frame);
-    } else node.textContent = e.text;
+    } else node.textContent = displaySlideText(e);
     applyStyle(node,e);
     if (editable && (e.image || e.video)) {
       node.onpointerdown = event => {
@@ -429,6 +444,7 @@ $('player').addEventListener('keydown', event => {
   }
 });
 </script>
+<script src="/web-templates.js"></script>
 <script src="/studio.js"></script>
 </body>
 </html>
