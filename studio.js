@@ -256,7 +256,7 @@ heroQuery.setAttribute('aria-label','Search presentation templates');
 const heroSubmit = element('button','Explore','primary');
 heroSubmit.type = 'submit';
 heroSearch.append(heroQuery,heroSubmit);
-heroSearch.onsubmit = event => { event.preventDefault(); openGallery(true,'web',heroQuery.value); };
+heroSearch.onsubmit = event => { event.preventDefault(); openGallery(true,'designs',heroQuery.value); };
 const heroButtons = element('div',undefined,'heroButtons');
 heroButtons.append(action('+ New Presentation',newPresentation),
   action('✦ Goldeno AI',openHomeAI),action('Resume Active Canvas',openEditor));
@@ -268,9 +268,9 @@ home.append(nav,hero,featured,recent);
 document.body.prepend(home);
 function renderHome() {
   const heading = element('div',undefined,'sectionHeader');
-  heading.append(element('h2','Featured Presentation Designs'),action('View all presentations →',() => openGallery(true,'web')));
+  heading.append(element('h2','Featured Presentation Designs'),action('View all presentations →',() => openGallery(true,'designs')));
   const featuredGrid = element('div',undefined,'cardGrid');
-  for (const template of featuredTemplates) featuredGrid.append(templateCard(template,true));
+  for (const template of presentationDesigns.filter((_,i) => i % 4 === 0)) featuredGrid.append(presentationCard(template,true));
   const popularHeading = element('div',undefined,'sectionHeader');
 popularHeading.append(element('h2','Popular Templates'),action('Browse 100 web templates →',() => openGallery(true,'web')));
 const popularGrid = element('div',undefined,'cardGrid');
@@ -326,6 +326,95 @@ const featuredTemplates = [
     bg:'#e5f1bc',fg:'#172e21',title:'Forces in\nmotion',body:'A lesson with a hands-on experiment.',serif:false,
     topics:[['Make a prediction','What happens when the force changes?'],['Test your idea','Record the results and explain the pattern.']]}
 ];
+const presentationStyles = {
+  Pitch:['#14382c','#f6fff2','#95ed77','pitch','sans'],
+  Scoreboard:['#141827','#fff8e8','#ffce66','scoreboard','mono'],
+  Grid:['#f4f6ff','#17174b','#5838c1','grid','sans'],
+  Paper:['#fff4db','#301f20','#ad3c38','paper','serif'],
+  Orbit:['#111734','#f6f7ff','#99aaff','orbit','humanist'],
+  Field:['#e6edd8','#1c352a','#365d47','field','serif'],
+  Pulse:['#3f1339','#ffecfa','#ffb2d8','pulse','sans']
+};
+function buildPresentationSlide(design, section) {
+  const [bg,fg,accent,art,font] = presentationStyles[design.style];
+  const [layout,title,body] = section || ['Cover',design.title,design.subtitle];
+  const elements = [];
+  const add = (text,x,y,width,size,options = {}) => elements.push({
+    ...makeText(text,x,y,size,fg),width,font,...options
+  });
+  const cover = layout === 'Cover';
+  const titleSize = cover ? 75 : 55;
+  if (cover) {
+    const centered = ['Orbit','Scoreboard'].includes(design.style);
+    const left = centered ? 11 : design.style === 'Paper' ? 21 : 8;
+    const width = centered ? 78 : design.style === 'Paper' ? 58 : 64;
+    const align = centered || design.style === 'Paper' ? 'center' : 'left';
+    add(design.category.toUpperCase(),left,17,width,19,{color:accent,bold:true,align,spacing:0.12});
+    add(title,left,31,width,titleSize,{bold:true,align});
+    add(body,left,74,width,24,{align});
+  } else {
+    add(title,8,13,84,titleSize,{bold:true});
+    if (layout === 'Timeline') {
+      body.split('|').forEach((part,i) => {
+        add(String(i+1).padStart(2,'0'),8+i*29,43,25,55,{color:accent,bold:true});
+        add(part,8+i*29,66,25,25,{bold:true});
+      });
+    } else if (layout === 'Metrics') {
+      body.split(';').forEach((metric,i) => {
+        const [value,label] = metric.split('|');
+        add(value,8+i*29,40,25,69,{color:accent,bold:true});
+        add(label,8+i*29,71,25,24);
+      });
+    } else if (['Split','Compare','Grid'].includes(layout)) {
+      const parts = body.split('|');
+      const width = 84/parts.length-2;
+      parts.forEach((part,i) => {
+        const left = 8+i*84/parts.length;
+        add(layout === 'Compare' ? ['A','B'][i] : String(i+1),left,43,width,33,{color:accent,bold:true});
+        add(part,left,60,width,32,{bold:true,leading:1.18});
+      });
+    } else {
+      add(body,8,42,78,layout === 'Quote' ? 47 : 36,{italic:layout === 'Quote',leading:1.2});
+    }
+  }
+  return {bg,fg,design:'craft-'+art,accent,elements};
+}
+function instantiatePresentation(design) {
+  return {title:design.name,slides:[buildPresentationSlide(design),
+    ...design.slides.map(section => buildPresentationSlide(design,section))]};
+}
+function usePresentationDesign(design, fromHome) {
+  if (fromHome) {
+    state.decks.push(instantiatePresentation(design));
+    state.active = state.decks.length-1;
+    slideIndex = 0;
+  } else {
+    const cover = buildPresentationSlide(design);
+    Object.assign(slide(),{bg:cover.bg,fg:cover.fg,design:cover.design,
+      accent:cover.accent,rings:false,source:undefined,webSource:undefined});
+    for (const item of slide().elements) {
+      if (!item.image && !item.video) item.color = cover.fg;
+    }
+  }
+  selected = -1;
+  save(); gallery.close(); openEditor();
+}
+function presentationCard(design, fromHome) {
+  const card = action('',() => usePresentationDesign(design,fromHome),'templateCard');
+  card.append(makeSlide(buildPresentationSlide(design),false),
+    element('span',design.name,'cardLabel'),
+    element('span',design.category + (fromHome ? ' · 4 slides' : ' · Apply theme'),'designTag'));
+  if (fromHome) return card;
+  const tile = element('div',undefined,'templateTile');
+  tile.append(card,action('Insert 4 designed slides',() => {
+    const additions = instantiatePresentation(design).slides;
+    deck().slides.splice(slideIndex+1,0,...additions);
+    slideIndex++;
+    selected = -1;
+    save(); gallery.close(); render();
+  }));
+  return tile;
+}
 function sourceLink(template) {
   const link = element('a','SlidesCarnival original · CC BY 4.0','templateSource');
   link.href = 'https://www.slidescarnival.com/template/' + template.source;
@@ -365,8 +454,12 @@ const paletteFilter = element('select');
 paletteFilter.append(new Option('All palettes',''),...palettes.map((p,i) => new Option(p[0],i)));
 const collection = element('select');
 collection.setAttribute('aria-label','Template collection');
-collection.append(new Option('100 web templates','web'),new Option('Editable featured designs','curated'),new Option('Studio variations','all'));
-filters.append(collection,search,paletteFilter);
+collection.append(new Option('Presentation designs','designs'),new Option('100 web templates','web'),new Option('Editable featured designs','curated'),new Option('Studio variations','all'));
+const categoryFilter = element('select');
+categoryFilter.setAttribute('aria-label','Presentation category');
+categoryFilter.append(new Option('All categories',''),...Array.from(new Set(presentationDesigns.map(t => t.category)),
+  category => new Option(category,category)));
+filters.append(collection,search,categoryFilter,paletteFilter);
 const templateGrid = element('div',undefined,'templateGrid');
 const pager = element('div',undefined);
 pager.id = 'templatePages';
@@ -427,15 +520,19 @@ function webTemplateCard(t, fromHome) {
 function drawGallery() {
   const q = search.value.toLowerCase();
   const web = collection.value === 'web';
-  paletteFilter.hidden = web;
-  const candidates = web ? webTemplateCatalog : collection.value === 'curated' ? featuredTemplates : templates;
-  const filtered = candidates.filter(t => (!q || t.name.toLowerCase().includes(q)) &&
-    (web || paletteFilter.value === '' || t.palette === Number(paletteFilter.value)));
+  const designs = collection.value === 'designs';
+  paletteFilter.hidden = web || designs;
+  categoryFilter.hidden = !designs;
+  const candidates = web ? webTemplateCatalog : designs ? presentationDesigns :
+    collection.value === 'curated' ? featuredTemplates : templates;
+  const filtered = candidates.filter(t => (!q || [t.name,t.category,t.title].join(' ').toLowerCase().includes(q)) &&
+    (designs ? !categoryFilter.value || t.category === categoryFilter.value :
+      web || paletteFilter.value === '' || t.palette === Number(paletteFilter.value)));
   const pages = Math.max(1,Math.ceil(filtered.length/24));
   galleryPage = Math.min(galleryPage,pages-1);
   templateGrid.replaceChildren();
   for (const t of filtered.slice(galleryPage*24,galleryPage*24+24)) {
-    templateGrid.append(web ? webTemplateCard(t,galleryHome) : templateCard(t,galleryHome));
+    templateGrid.append(web ? webTemplateCard(t,galleryHome) : designs ? presentationCard(t,galleryHome) : templateCard(t,galleryHome));
   }
   const back = action('Previous',() => { galleryPage--; drawGallery(); });
   const next = action('Next',() => { galleryPage++; drawGallery(); });
@@ -443,11 +540,11 @@ function drawGallery() {
   next.disabled = galleryPage >= pages-1;
   pager.replaceChildren(back,element('span','Page ' + (galleryPage+1) + ' of ' + pages + ' · ' + filtered.length + ' templates'),next);
 }
-function openGallery(fromHome, initialCollection = 'curated', query = '') {
-  galleryHome = fromHome; galleryPage = 0; collection.value = initialCollection; search.value = query; paletteFilter.value = '';
+function openGallery(fromHome, initialCollection = 'designs', query = '') {
+  galleryHome = fromHome; galleryPage = 0; collection.value = initialCollection; search.value = query; paletteFilter.value = ''; categoryFilter.value = '';
   drawGallery(); gallery.showModal();
 }
-collection.onchange = search.oninput = paletteFilter.onchange = () => { galleryPage = 0; drawGallery(); };
+collection.onchange = search.oninput = categoryFilter.onchange = paletteFilter.onchange = () => { galleryPage = 0; drawGallery(); };
 gallery.append(filters,templateGrid,pager);
 document.querySelector('.toolbar').prepend(action('▦ Templates',() => openGallery(false)));
 
@@ -745,12 +842,11 @@ memoryDialog.append(memoryLabel,memoryText,action('Save memory',() => {
   persistChats(); memoryDialog.close();
 },'primary'),action('Clear memory',() => { memoryText.value = ''; memory.text = ''; persistChats(); }));
 function draftSlide(proposal, existing, index) {
-  const template = featuredTemplates[index % featuredTemplates.length];
-  const design = templateSlide(template,proposal.title,proposal.body);
-  design.elements.shift();
+  const designs = presentationDesigns.filter((_,i) => i % 4 === 0);
+  const design = buildPresentationSlide(designs[index % designs.length],['Closing',proposal.title,proposal.body]);
   const [title,body] = design.elements;
-  Object.assign(title,{x:8,y:14,width:84,size:proposal.title.length > 65 ? 42 : 57});
-  Object.assign(body,{x:8,y:45,width:84,size:proposal.body.length > 300 ? 17 : 24});
+  Object.assign(title,{size:proposal.title.length > 65 ? 42 : 57});
+  Object.assign(body,{y:45,width:84,size:proposal.body.length > 300 ? 17 : 24});
   if (existing) for (const e of design.elements) e.color = existing.fg;
   return design;
 }
@@ -1044,7 +1140,8 @@ videoStatus.setAttribute('role','status');
 const videoResult = element('div');
 videoForm.append(videoPrompt,element('p','Grok Video Lite · 5 seconds · 480p · Uses paid API credits.','hint'),videoSubmit);
 videoTool.append(videoForm,videoStatus,videoResult);
-$('aiTools').append(action('Generate video',() => videoTool.showModal()));
+const generatorVideoButton = action('Generate video',() => videoTool.showModal());
+$('aiTools').append(generatorVideoButton);
 let previewUrl;
 videoForm.onsubmit = async event => {
   event.preventDefault();
@@ -1332,11 +1429,261 @@ ribbonTabs.firstChild.click();
 const aiToolUndo = action('Undo AI edit',undoAIChanges);
 aiToolUndo.classList.add('mobileOnly'); $('aiTools').append(aiToolUndo);
 
+const presentationWorkspaceStyle = element('style');
+presentationWorkspaceStyle.textContent = `
+.slide[data-design^="craft-"]::before,.slide[data-design^="craft-"]::after{color:var(--slide-accent,currentColor)}
+.slide[data-design="craft-pitch"]::before{inset:9% 6%;border:1px solid;border-radius:1cqw}
+.slide[data-design="craft-pitch"]::after{width:25%;aspect-ratio:1;border-radius:50%;border:1px solid;right:3%;top:20%}
+.slide[data-design="craft-scoreboard"]::before{inset:7% 6%;border-block:1px solid}
+.slide[data-design="craft-scoreboard"]::after{right:6%;bottom:9%;width:22%;height:9%;background:repeating-linear-gradient(90deg,currentColor 0 8%,transparent 8% 12%)}
+.slide[data-design="craft-grid"]::before{inset:0;background:linear-gradient(currentColor 1px,transparent 1px),linear-gradient(90deg,currentColor 1px,transparent 1px);background-size:9% 15%;opacity:.11}
+.slide[data-design="craft-paper"]::before{inset:5% 6%;border:1px solid;box-shadow:0 0 0 .55cqw #ffffff2f}
+.slide[data-design="craft-paper"]::after{width:12%;height:2%;background:currentColor;left:44%;bottom:7%}
+.slide[data-design="craft-orbit"]::before{width:60%;height:86%;border:1px solid;border-radius:50%;right:-18%;top:-15%;transform:rotate(-27deg)}
+.slide[data-design="craft-orbit"]::after{width:68%;height:92%;border:1px solid;border-radius:50%;right:-20%;top:-19%;transform:rotate(-27deg)}
+.slide[data-design="craft-field"]::before{inset:0 0 0 77%;background:radial-gradient(currentColor 12%,transparent 15%) 0 0/3cqw 3cqw}
+.slide[data-design="craft-field"]::after{inset:8%;border-left:1px solid;transform:translateX(-3%)}
+.slide[data-design="craft-pulse"]::before{width:55%;height:32%;right:-8%;top:37%;background:currentColor;transform:rotate(-32deg);opacity:.12}
+.slide[data-design="craft-pulse"]::after{width:31%;height:23%;right:-3%;top:48%;border:1px solid;transform:rotate(-32deg)}
+.studioRail{margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid #e2e8f0}
+.studioRail h2{font:700 12px Inter,system-ui,sans-serif;margin:0 0 8px}
+.studioRailTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.studioRailTools button,.studioRailPane button{font-size:11px;padding:6px}
+.studioRailTools button[aria-pressed=true]{background:#fffbeb;border-color:#f59e0b;color:#78350f}
+.studioRailPane{display:grid;gap:5px;margin-top:8px}
+.studioRailPane select{width:100%;min-height:34px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#172036}
+.studioQuickTools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid #e2e8f0;background:white}
+.studioQuickTools button{font-size:12px;padding:5px 8px}
+.studioQuickTools output{min-width:38px;text-align:center;font-size:12px}
+#canvas{overflow:auto;grid-template-columns:minmax(0,1fr)}
+.inspectorCopy{width:100%;display:block;resize:vertical;background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:8px;padding:7px;margin-bottom:6px;font:inherit}
+.layerTools{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:7px}
+.layerTools button{font-size:11px;padding:5px 7px}
+.presentationPrint{display:none}
+@media print{
+  @page{size:landscape;margin:0}
+  body.printingPresentation>:not(.presentationPrint){display:none!important}
+  body.printingPresentation .presentationPrint{display:block}
+  .presentationPrint .slide{width:100%;max-width:none;box-shadow:none;page-break-inside:avoid;
+    break-after:page;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .presentationPrint .slide:last-child{break-after:auto}
+}
+.mobileLayout .studioRail{display:none}
+.mobileLayout .studioQuickTools{grid-row:5;grid-column:1}
+.mobileLayout .studioQuickTools .zoomControl{display:none}
+@media(prefers-reduced-motion:no-preference){
+  #screen .slide[data-motion="fade"]{animation:craftFade .36s both}
+  #screen .slide[data-motion="rise"]{animation:craftRise .42s both}
+  #screen .slide[data-motion="pop"]{animation:craftPop .4s both}
+  #screen .slide[data-motion="slide"]{animation:craftSlide .42s both}
+}
+@keyframes craftFade{from{opacity:0}to{opacity:1}}
+@keyframes craftRise{from{opacity:0;translate:0 16px}to{opacity:1;translate:0 0}}
+@keyframes craftPop{from{opacity:0;scale:.93}to{opacity:1;scale:1}}
+@keyframes craftSlide{from{opacity:0;translate:25px 0}to{opacity:1;translate:0 0}}
+`;
+document.head.append(presentationWorkspaceStyle);
+
+const projectHistories = new WeakMap();
+const persistPresentation = save;
+const undoProject = action('↶ Undo',() => moveHistory(-1));
+const redoProject = action('↷ Redo',() => moveHistory(1));
+function projectSnapshot(project) {
+  return {title:project.title,slides:structuredClone(project.slides),index:slideIndex};
+}
+function refreshHistoryControls() {
+  const history = projectHistories.get(deck());
+  undoProject.disabled = !history?.past.length;
+  redoProject.disabled = !history?.future.length;
+}
+save = function() {
+  const project = deck();
+  const signature = JSON.stringify([project.title,project.slides]);
+  const history = projectHistories.get(project);
+  if (!history) {
+    projectHistories.set(project,{signature,current:projectSnapshot(project),past:[],future:[]});
+  } else if (signature !== history.signature) {
+    history.past.push(history.current);
+    if (history.past.length > 24) history.past.shift();
+    history.current = projectSnapshot(project);
+    history.signature = signature;
+    history.future.length = 0;
+  } else {
+    history.current.index = slideIndex;
+  }
+  persistPresentation();
+  refreshHistoryControls();
+};
+function moveHistory(delta) {
+  const project = deck();
+  const history = projectHistories.get(project);
+  if (!history) return;
+  const from = delta < 0 ? history.past : history.future;
+  const to = delta < 0 ? history.future : history.past;
+  if (!from.length) return;
+  to.push(history.current);
+  history.current = from.pop();
+  const snapshot = history.current;
+  project.title = snapshot.title;
+  project.slides = structuredClone(snapshot.slides);
+  history.signature = JSON.stringify([project.title,project.slides]);
+  slideIndex = Math.min(snapshot.index,project.slides.length-1);
+  selected = -1;
+  render();
+}
+document.addEventListener('keydown',event => {
+  if (document.body.classList.contains('home') || document.querySelector('dialog[open]')) return;
+  if (event.target.closest?.('input,textarea,select,[contenteditable="plaintext-only"],.chatPanel')) return;
+  if (!(event.ctrlKey || event.metaKey)) return;
+  const key = event.key.toLowerCase();
+  if (key !== 'z' && key !== 'y') return;
+  event.preventDefault();
+  moveHistory(key === 'y' || event.shiftKey ? 1 : -1);
+});
+
+let canvasZoom = 100;
+const zoomText = element('output','100%','zoomControl');
+zoomText.setAttribute('aria-label','Canvas zoom');
+function syncCanvasZoom() {
+  zoomText.textContent = canvasZoom + '%';
+  const canvas = $('canvas');
+  const paper = canvas.querySelector('.slide');
+  if (!paper) return;
+  const zoom = mobileQuery.matches ? 100 : canvasZoom;
+  canvas.style.justifyItems = zoom > 100 ? 'start' : '';
+  paper.style.width = zoom === 100 ? '' : zoom + '%';
+  paper.style.maxWidth = zoom > 100 ? 'none' : '';
+}
+mobileQuery.addEventListener('change',syncCanvasZoom);
+function changeZoom(change) {
+  canvasZoom = change ? clamp(canvasZoom+change,50,150) : 100;
+  syncCanvasZoom();
+}
+async function exportPresentation() {
+  const pages = element('section',undefined,'presentationPrint');
+  const project = deck();
+  for (const current of project.slides) {
+    const elements = current.elements.map(object => object.video ?
+      {...object,video:undefined,text:'▶ ' + (object.alt || 'Video'),highlight:'#142231',color:'#ffffff'} : object);
+    const page = makeSlide({...current,elements},false);
+    pages.append(page);
+  }
+  document.body.append(pages);
+  try {
+    await Promise.race([
+      Promise.allSettled([...pages.querySelectorAll('img')].map(image => image.decode())),
+      new Promise(resolve => setTimeout(resolve,2500))
+    ]);
+    document.body.classList.add('printingPresentation');
+    window.print();
+  } finally {
+    document.body.classList.remove('printingPresentation');
+    pages.remove();
+  }
+}
+const quickTools = element('div',undefined,'studioQuickTools');
+quickTools.append(undoProject,redoProject,
+  action('−',() => changeZoom(-10),'zoomControl'),zoomText,
+  action('+',() => changeZoom(10),'zoomControl'),action('Reset zoom',() => changeZoom(0),'zoomControl'),
+  action('New slide',() => $('addSlide').click()),action('Print / PDF',exportPresentation),action('Present',() => $('present').click()));
+stage.insertBefore(quickTools,ribbon);
+
+const selectedCopy = element('textarea',undefined,'inspectorCopy');
+selectedCopy.rows = 3;
+selectedCopy.setAttribute('aria-label','Selected text content');
+selectedCopy.placeholder = 'Selected text';
+selectedCopy.onchange = () => {
+  if (!item() || item().image || item().video) return;
+  item().text = selectedCopy.value;
+  save(); render();
+};
+function moveLayer(step) {
+  const elements = slide().elements;
+  const index = selected+step;
+  if (!item() || index < 0 || index >= elements.length) return;
+  [elements[selected],elements[index]] = [elements[index],elements[selected]];
+  selected = index;
+  save(); render();
+}
+const layerTools = element('div',undefined,'layerTools');
+layerTools.append(action('Send back',() => moveLayer(-1)),action('Bring forward',() => moveLayer(1)));
+$('textControls').prepend(selectedCopy,layerTools);
+const presentationInspector = renderInspector;
+renderInspector = function() {
+  presentationInspector();
+  selectedCopy.hidden = !item() || Boolean(item().image || item().video);
+  if (!selectedCopy.hidden && selectedCopy !== document.activeElement) selectedCopy.value = item().text;
+  layerTools.children[0].disabled = !item() || selected === 0;
+  layerTools.children[1].disabled = !item() || selected === slide().elements.length-1;
+};
+
+const rail = element('section',undefined,'studioRail');
+rail.setAttribute('aria-label','Presentation design tools');
+const railButtons = element('div',undefined,'studioRailTools');
+const railPane = element('div',undefined,'studioRailPane');
+const motionStyles = [['None',''],['Smooth fade','fade'],['Rising lift','rise'],['Pop scale','pop'],['Slide in','slide']];
+const transition = element('select');
+transition.setAttribute('aria-label','Slide transition');
+transition.append(...motionStyles.map(([label,value]) => new Option(label,value)));
+transition.onchange = () => { slide().motion = transition.value; save(); render(); };
+const transitionLabel = element('label','Slide transition');
+transitionLabel.append(transition);
+function addGraphic(text,rounded) {
+  const current = slide();
+  const badge = makeText(text,12,20,25,current.fg,true);
+  Object.assign(badge,{width:32,height:rounded ? 10 : 22,highlight:current.bg === '#f8fafc' ? '#e2e8f0' : '#ffffff33',
+    align:'center',radius:rounded ? 99 : 6,frame:true});
+  selected = current.elements.push(badge)-1;
+  save(); render();
+}
+const localPhoto = element('input');
+localPhoto.type = 'file'; localPhoto.accept = 'image/png,image/jpeg,image/webp,image/gif'; localPhoto.hidden = true;
+document.body.append(localPhoto);
+localPhoto.onchange = async () => {
+  const file = localPhoto.files[0];
+  localPhoto.value = '';
+  if (!file) return;
+  const target = slide();
+  const url = URL.createObjectURL(file);
+  try {
+    const src = await compressImage(url);
+    if (slide() === target) placeImage(src,file.name);
+  } catch {
+    window.alert('This image could not be opened.');
+  } finally { URL.revokeObjectURL(url); }
+};
+const railPanes = [
+  ['Design',[action('Browse deck designs',() => openGallery(false))]],
+  ['Text',[action('Add text box',() => $('addText').click())]],
+  ['Background',[action('Choose color',() => $('background').click())]],
+  ['Animate',[transitionLabel,action('Preview slideshow',() => $('present').click())]],
+  ['Photos',[action('Search Pexels',() => $('openPhotos').click()),action('Upload image',() => localPhoto.click())]],
+  ['Graphics',[action('Add badge',() => addGraphic('New badge',true)),action('Add card',() => addGraphic('New card',false))]],
+  ['Videos',[action('Generate Grok video',() => generatorVideoButton.click())]],
+  ['Goldeno AI',[action('Open design assistant',() => $('openAssistant').click())]]
+];
+for (const [label,controls] of railPanes) {
+  railButtons.append(action(label,() => {
+    for (const button of railButtons.children) button.setAttribute('aria-pressed',String(button.textContent === label));
+    railPane.replaceChildren(...controls);
+  }));
+}
+rail.append(element('h2','Design tools'),railButtons,railPane);
+$('film').prepend(rail);
+railButtons.firstChild.click();
+$('editTools').append(action('Add badge',() => addGraphic('New badge',true)),action('Upload image',() => localPhoto.click()));
+$('inspector').append(transitionLabel.cloneNode(true));
+const mobileTransition = $('inspector').lastElementChild;
+mobileTransition.classList.add('mobileOnly');
+mobileTransition.querySelector('select').onchange = event => {slide().motion = event.target.value;save();render();};
+
 const baseRender = render;
 render = function() {
   deck().lastSlide = slideIndex;
   save();
   baseRender();
+  syncCanvasZoom();
+  transition.value = mobileTransition.querySelector('select').value = slide().motion || '';
   undoEditButton.disabled = aiToolUndo.disabled = lastAIEdit?.target !== deck();
   const source = webTemplateCatalog.find(template => template.source === slide().webSource) ||
     featuredTemplates.find(template => template.id === slide().source);

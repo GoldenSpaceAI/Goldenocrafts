@@ -203,6 +203,9 @@ function applyStyle(node, e) {
   node.style.lineHeight = e.leading || '';
   node.style.letterSpacing = e.spacing ? e.spacing + 'em' : '';
   node.style.backgroundColor = e.highlight || '';
+  node.style.borderRadius = e.radius ? e.radius + 'px' : '';
+  node.style.border = e.frame ? '1px solid currentColor' : '';
+  node.style.padding = e.frame ? '0.9cqw' : '';
   node.style.textTransform = e.textCase || '';
   node.style.direction = e.direction || '';
   node.style.translate = e.script === 'super' ? '0 -0.8cqw' : e.script === 'sub' ? '0 1cqw' : '';
@@ -223,6 +226,7 @@ function makeSlide(s, editable) {
   if (s.design !== undefined) paper.dataset.design = s.design;
   paper.style.background = s.bg;
   paper.style.color = s.fg;
+  if (s.accent) paper.style.setProperty('--slide-accent',s.accent);
   if (s.rings) {
     const art = document.createElement('div');
     art.className = 'art';
@@ -424,7 +428,10 @@ for (const id of ['color','size','x','y','bold']) {
   };
 }
 function renderPlayer() {
-  $('screen').replaceChildren(makeSlide(deck().slides[playing],false));
+  const current = deck().slides[playing];
+  const paper = makeSlide(current,false);
+  if (current.motion) paper.dataset.motion = current.motion;
+  $('screen').replaceChildren(paper);
   $('playCount').textContent = (playing + 1) + ' / ' + deck().slides.length;
   $('previous').disabled = playing === 0;
   $('next').disabled = playing === deck().slides.length - 1;
@@ -445,6 +452,7 @@ $('player').addEventListener('keydown', event => {
 });
 </script>
 <script src="/web-templates.js"></script>
+<script src="/presentation-designs.js"></script>
 <script src="/studio.js"></script>
 </body>
 </html>

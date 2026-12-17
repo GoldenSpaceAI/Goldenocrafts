@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const files = {
+  '/presentation-designs.js': ['presentation-designs.js', 'text/javascript; charset=utf-8'],
   '/web-templates.js': ['web-templates.js', 'text/javascript; charset=utf-8'],
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/studio.js': ['studio.js', 'text/javascript; charset=utf-8']
