@@ -835,12 +835,17 @@ for (const [label,prompt] of [
   ['Rewrite this slide','Rewrite the selected slide. Keep the point and make the wording concise.'],
   ['Speaker notes','Write short speaker notes for the selected slide.'],
   ['Review design','Review my selected slide and suggest concrete design and visual improvements.']
-]) chatShortcuts.append(action(label,() => { chatInput.value = prompt; chatInput.focus(); }));
+]) chatShortcuts.append(action(label,() => { assistantMode.value = /Draft|Rewrite/.test(label) ? 'edit' : 'advice'; chatInput.value = prompt; chatInput.focus(); }));
 const headerTools = element('div',undefined,'chatHeaderTools');
 headerTools.append(chatSelect,action('New chat',createChat));
 const settings = element('details',undefined,'chatSettings');
 settings.append(element('summary','Chat settings'),chatActions);
-chatPanel.append(chatHead,headerTools,chatContext,settings,chatShortcuts,messages,chatForm);
+const assistantMode = element('select');
+assistantMode.setAttribute('aria-label','Assistant mode');
+assistantMode.append(new Option('Edit presentation','edit'),new Option('Ask for advice','advice'));
+const assistantControls = element('div',undefined,'assistantControls');
+assistantControls.append(assistantMode,chatContext);
+chatPanel.append(chatHead,headerTools,assistantControls,settings,chatShortcuts,messages,chatForm);
 chatInput.setAttribute('aria-label','Ask the design assistant');
 chatInput.addEventListener('keydown',event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !mobileQuery.matches) {
@@ -1001,7 +1006,7 @@ function updateTextObject(object, changes, allowStyle = true) {
   if (['left','center','right','justify'].includes(changes.align)) object.align = changes.align;
 }
 let lastAIEdit;
-function applyAIChanges(target, previous, edits) {
+function applyAIChanges(target, previous, edits, slides = [], operation, activeIndex) {
   if (!state.decks.includes(target)) return 'The original presentation was removed.';
   const updated = new Map();
   for (const edit of edits) {
@@ -1015,6 +1020,12 @@ function applyAIChanges(target, previous, edits) {
     }
     const copy = updated.get(index) || structuredClone(current);
     if (edit.type === 'slide') {
+      const theme = Object.values(presentationStyles).find(style => style[3] === edit.theme);
+      if (theme) {
+        const [bg,fg,accent,design] = theme;
+        Object.assign(copy,{bg,fg,accent,design:'craft-'+design,rings:false,source:undefined,webSource:undefined});
+        for (const object of copy.elements.filter(isTextObject)) object.color = fg;
+      }
       if (validColor(edit.background)) copy.bg = edit.background;
       if (validColor(edit.foreground)) {
         copy.fg = edit.foreground;
@@ -1032,16 +1043,39 @@ function applyAIChanges(target, previous, edits) {
     } else continue;
     if (JSON.stringify(copy) !== snapshot.json) updated.set(index,copy);
   }
-  if (!updated.size) return 'No slide changes could be applied.';
-  lastAIEdit = {target,originals:new Map(),updated};
+  if (slides.length && operation === 'replace') {
+    const snapshot = previous.get(activeIndex);
+    const current = target.slides[activeIndex];
+    if (!snapshot || current !== snapshot.slide || JSON.stringify(current) !== snapshot.json) {
+      return 'The selected slide changed while I was working. Ask again to apply the rewrite.';
+    }
+    const copy = updated.get(activeIndex) || structuredClone(current);
+    const rewrite = draftSlide(slides[0],copy,activeIndex);
+    copy.elements = [...rewrite.elements,...copy.elements.filter(e => !isTextObject(e))];
+    updated.set(activeIndex,copy);
+  }
+  const additions = operation === 'append' ? slides.map((proposal,index) => draftSlide(proposal,null,index)) : [];
+  if (!updated.size && !additions.length) return 'No slide changes could be applied.';
+  lastAIEdit = {target,originals:new Map(),updated,after:new Map()};
   for (const [index,copy] of updated) {
     lastAIEdit.originals.set(index,target.slides[index]);
+    lastAIEdit.after.set(index,JSON.stringify(copy));
     target.slides[index] = copy;
   }
-  if (deck() === target) { selected = -1; render(); }
-  else save();
-  return 'Updated ' + updated.size + (updated.size === 1 ? ' slide.' : ' slides.');
+  for (const copy of additions) {
+    const index = target.slides.push(copy)-1;
+    lastAIEdit.updated.set(index,copy);
+    lastAIEdit.after.set(index,JSON.stringify(copy));
+  }
+  if (deck() === target) {
+    if (slideIndex === activeIndex && additions.length) slideIndex = target.slides.length-additions.length;
+    selected = -1;
+    render();
+  } else save();
+  const count = updated.size;
+  return count + (count === 1 ? ' slide updated.' : ' slides updated.');
 }
+
 function undoAIChanges() {
   if (!lastAIEdit || lastAIEdit.target !== deck()) return;
   const {target,originals,updated,after} = lastAIEdit;
@@ -1049,7 +1083,11 @@ function undoAIChanges() {
     window.alert('This slide was edited again. The AI change cannot be undone without replacing your newer work.');
     return;
   }
-  for (const [index,slide] of originals) target.slides[index] = slide;
+  for (const index of [...updated.keys()].reverse()) {
+    if (originals.has(index)) target.slides[index] = originals.get(index);
+    else target.slides.splice(index,1);
+  }
+  slideIndex = Math.min(slideIndex,target.slides.length-1);
   lastAIEdit = null; selected = -1; render();
 }
 chatForm.onsubmit = async event => {
@@ -1063,11 +1101,12 @@ chatForm.onsubmit = async event => {
   chatEdit = null;
   const target = deck();
   const targetIndex = slideIndex;
-  const originalText = slideTextSignature(target.slides[targetIndex]);
+  const mode = assistantMode.value;
   const requestedSlides = [...content.matchAll(/slides?\s+(\d+)(?:\s*(?:to|[-–])\s*(\d+))?/gi)]
     .flatMap(match => Array.from({length:Math.min(10,Math.max(1,Number(match[2] || match[1])-Number(match[1])+1))},
       (_,offset) => Number(match[1])+offset-1));
-  const editIndices = [...new Set([targetIndex,...requestedSlides])].filter(index => target.slides[index]).slice(0,10);
+  const wholeDeck = /\b(all slides|every slide|entire (deck|presentation)|whole (deck|presentation))\b/i.test(content);
+  const editIndices = [...new Set([targetIndex,...requestedSlides,...(wholeDeck ? target.slides.map((_,i) => i) : [])])].filter(index => target.slides[index]).slice(0,10);
   const previous = new Map(editIndices.map(index => {
     const current = target.slides[index];
     return [index,{slide:current,json:JSON.stringify(current)}];
@@ -1091,18 +1130,16 @@ chatForm.onsubmit = async event => {
     }));
     const result = await api('/api/chat',{
       messages:c.messages.filter(m => !m.failed && m.content?.trim()).slice(-6).map(m => ({role:m.role,content:m.content.slice(0,2000)})),
-      memory:memory.enabled ? memory.text : '',deck:context.slice(0,12),title:target.title,activeSlide:targetIndex+1,selectedElement,
+      mode,memory:memory.enabled ? memory.text : '',deck:context.slice(0,12),title:target.title,activeSlide:targetIndex+1,selectedElement,
       slideDetails:slideDetails.filter((_,index) => index === 0 || JSON.stringify(slideDetails.slice(0,index+1)).length < 18000)
     });
     if (!result.reply?.trim()) throw new Error('The assistant returned an empty reply.');
-    let editStatus;
-    if (Array.isArray(result.edits) && result.edits.length) {
-      editStatus = applyAIChanges(target,previous,result.edits);
-      if (lastAIEdit?.target === target && !lastAIEdit.after) {
-        lastAIEdit.after = new Map([...lastAIEdit.updated].map(([i,s]) => [i,JSON.stringify(s)]));
-      }
-    }
-    c.messages.push({role:'assistant',content:result.reply,editStatus,slides:result.slides,deckId:target.id,operation:result.operation,targetIndex,originalText});
+    const edits = Array.isArray(result.edits) ? result.edits : [];
+    const slides = Array.isArray(result.slides) ? result.slides : [];
+    const editStatus = mode === 'edit' && (edits.length || slides.length)
+      ? applyAIChanges(target,previous,edits,slides,result.operation,targetIndex)
+      : mode === 'edit' ? 'No changes applied to the presentation.' : '';
+    c.messages.push({role:'assistant',content:result.reply,editStatus});
     if (memory.enabled && result.memory && !memory.text.includes(result.memory)) {
       memory.text = (memory.text + '\n' + result.memory).trim().slice(-2000);
       memoryText.value = memory.text;
@@ -1569,7 +1606,11 @@ function syncCanvasZoom() {
   if (!paper) return;
   const zoom = mobileQuery.matches ? 100 : canvasZoom;
   canvas.style.justifyItems = zoom > 100 ? 'start' : '';
-  paper.style.width = zoom === 100 ? '' : zoom + '%';
+  const style = getComputedStyle(canvas);
+  const width = canvas.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const height = canvas.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const fitted = Math.min(width,height*16/9,1100);
+  paper.style.width = !mobileQuery.matches && fitted > 0 ? fitted*zoom/100 + 'px' : '';
   paper.style.maxWidth = zoom > 100 ? 'none' : '';
 }
 mobileQuery.addEventListener('change',syncCanvasZoom);
@@ -1687,7 +1728,7 @@ for (const [label,controls] of railPanes) {
   }));
 }
 rail.append(element('h2','Design tools'),railButtons,railPane);
-$('film').prepend(rail);
+$('film').append(rail);
 railButtons.firstChild.click();
 $('editTools').append(action('Add badge',() => addGraphic('New badge',true)),action('Upload image',() => localPhoto.click()));
 $('inspector').append(transitionLabel.cloneNode(true));
@@ -1695,11 +1736,67 @@ const mobileTransition = $('inspector').lastElementChild;
 mobileTransition.classList.add('mobileOnly');
 mobileTransition.querySelector('select').onchange = event => {slide().motion = event.target.value;save();render();};
 
+const canvasHeader = element('div',undefined,'canvasHeader');
+const activeSlideLabel = element('strong');
+const canvasActions = element('div');
+const inspectorToggle = action('Inspector',() => {
+  if (mobileQuery.matches) { showMobilePanel('style'); return; }
+  const collapsed = editorWorkspace.classList.toggle('inspectorCollapsed');
+  inspectorToggle.setAttribute('aria-expanded',String(!collapsed));
+});
+inspectorToggle.setAttribute('aria-controls','inspector');
+inspectorToggle.setAttribute('aria-expanded','true');
+canvasActions.append(action('Templates',() => openGallery(false)),inspectorToggle,
+  action('✦ Goldeno AI',() => $('openAssistant').click(),'canvasAI'));
+canvasHeader.append(activeSlideLabel,canvasActions);
+stage.insertBefore(canvasHeader,$('canvas'));
+$('canvas').addEventListener('pointerdown',event => {
+  if (event.target !== $('canvas') && !event.target.classList.contains('slide')) return;
+  if (selected !== -1) { selected = -1; render(); }
+});
+const editorSkin = element('style');
+editorSkin.textContent = `
+body:not(.home):not(.mobileLayout){overflow:hidden;background:#e9edf6}
+body:not(.mobileLayout):not(.home) .workspace{height:calc(100dvh - 70px);min-height:0;grid-template-columns:178px minmax(0,1fr) 228px;align-items:stretch;gap:8px;padding:8px}
+body:not(.mobileLayout):not(.home) .workspace.inspectorCollapsed{grid-template-columns:178px minmax(0,1fr)}
+body:not(.mobileLayout):not(.home) .workspace.inspectorCollapsed .inspector{display:none}
+body:not(.mobileLayout):not(.home) .workspace .stage{min-height:0;height:100%;display:flex}
+body:not(.mobileLayout):not(.home) .workspace :is(.film,.inspector){min-height:0;max-height:none;overflow:auto}
+body:not(.mobileLayout):not(.home) .workspace #canvas{min-height:0;padding:clamp(10px,2vw,32px);background-color:#e8edf6;grid-template-rows:minmax(0,1fr)}
+body:not(.mobileLayout):not(.home) .workspace #canvas .slide{flex-shrink:0}
+body:not(.mobileLayout).assistantOpen .workspace{margin-right:min(370px,32vw);grid-template-columns:110px minmax(0,1fr)}
+body:not(.mobileLayout).assistantOpen .workspace .inspector{display:none}
+body:not(.mobileLayout).assistantOpen .chatPanel{width:min(358px,31vw);right:8px;top:78px;bottom:8px}
+.canvasHeader{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 12px;background:#fff;border-bottom:1px solid #dbe2ef}
+.canvasHeader>div{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.canvasHeader button{font-size:12px;padding:6px 8px}
+.canvasHeader .canvasAI{background:#0f172a;border-color:#0f172a;color:#fcd34d}
+.canvasHeader strong{font-size:12px;white-space:nowrap}
+.studioRail{margin-top:18px;border-top:1px solid #dbe2ef;padding-top:12px;border-bottom:0}
+.assistantControls{display:flex;align-items:center;gap:8px;min-width:0}
+.assistantControls select{flex-shrink:0}
+.assistantControls .chatContext{flex:1;min-width:0}
+.mobileLayout .canvasHeader{grid-row:1;grid-column:1}
+.mobileLayout .stage #canvas{grid-row:2}
+.mobileLayout .stage .bottom{grid-row:3}
+.mobileLayout .workspace .mobileTabs{grid-row:4}
+.mobileLayout .workspace :is(.film,.toolbar,.aiTools,.inspector){grid-row:5}
+.mobileLayout .workspace .studioQuickTools{grid-row:6}
+@media(max-width:1050px){
+  body:not(.mobileLayout):not(.home) .workspace{grid-template-columns:120px minmax(0,1fr) 175px}
+  body:not(.mobileLayout).assistantOpen .workspace{grid-template-columns:100px minmax(0,1fr)}
+}
+@media(max-width:380px){.mobileLayout .canvasHeader{padding-inline:7px}.mobileLayout .canvasHeader button{padding-inline:5px}}
+`;
+document.head.append(editorSkin);
+new ResizeObserver(syncCanvasZoom).observe($('canvas'));
+
 const baseRender = render;
 render = function() {
   deck().lastSlide = slideIndex;
   save();
   baseRender();
+  activeSlideLabel.textContent = 'Slide ' + (slideIndex+1) + ' / ' + deck().slides.length;
   syncCanvasZoom();
   transition.value = mobileTransition.querySelector('select').value = slide().motion || '';
   undoEditButton.disabled = aiToolUndo.disabled = lastAIEdit?.target !== deck();
